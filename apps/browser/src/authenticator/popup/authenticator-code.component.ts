@@ -83,7 +83,7 @@ export function codeFace(code: string, period: number, nextFormatted: string): C
               @if (totp.showNext && totp.nextFormatted) {
                 <span data-zh-next class="tw-text-[10px] tw-leading-3 tw-text-muted">
                   下一段
-                  <span class="tw-font-mono tw-tracking-[0.06em]">{{ totp.nextFormatted }}</span>
+                  <span class="tw-font-mono">{{ totp.nextFormatted }}</span>
                 </span>
               }
               <span data-zh-countdown-seconds>{{ totp.seconds }}</span>
