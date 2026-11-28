@@ -27,6 +27,7 @@ import { BrowserApi } from "../../platform/browser/browser-api";
 import { PopOutComponent } from "../../platform/popup/components/pop-out.component";
 import { PopupHeaderComponent } from "../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../platform/popup/layout/popup-page.component";
+import { groupIdOf, readGroupCatalog } from "../authenticator-groups";
 import { parseAuthenticatorImport } from "../authenticator-import";
 import { parseTagList, AuthenticatorKinds } from "../authenticator-meta";
 import { isValidTotpSecret, normalizeTotpSecret, parseOtpAuthUri } from "../authenticator-otpauth";
@@ -96,6 +97,7 @@ export class AuthenticatorFormComponent implements OnInit {
   protected readonly otpType = signal<"totp" | "steam" | "hotp">("totp");
   protected readonly editing = signal(false);
   protected readonly errorKey = signal<string | null>(null);
+  protected readonly groupChoices = signal<{ id: string; name: string }[]>([]);
   protected readonly titleKey = signal("authenticatorAdd");
 
   protected readonly form = this.formBuilder.nonNullable.group({
@@ -120,6 +122,7 @@ export class AuthenticatorFormComponent implements OnInit {
       ],
     ],
     notes: [""],
+    groupId: [""],
     favorite: [false],
     host: [""],
     tagsText: [""],
@@ -131,6 +134,9 @@ export class AuthenticatorFormComponent implements OnInit {
   private readonly entryId = signal<string | null>(null);
 
   async ngOnInit(): Promise<void> {
+    const state = await firstValueFrom(this.authenticator.state$);
+    const groups = readGroupCatalog(state.entries).groups;
+    this.groupChoices.set(groups);
     const id = this.route.snapshot.paramMap.get("id");
     if (!id) {
       return;
@@ -139,7 +145,6 @@ export class AuthenticatorFormComponent implements OnInit {
     this.editing.set(true);
     this.titleKey.set("authenticatorEdit");
     this.loading.set(true);
-    const state = await firstValueFrom(this.authenticator.state$);
     const entry = state.entries.find((item) => item.id === id);
     this.loading.set(false);
     if (!entry) {
@@ -161,6 +166,7 @@ export class AuthenticatorFormComponent implements OnInit {
       period: draft.period,
       notes: draft.notes,
       favorite: draft.favorite,
+      groupId: groupIdOf(entry, groups) ?? "",
       host: draft.host ?? "",
       tagsText: (draft.tags ?? []).join(", "),
       counter: draft.counter ?? 0,
@@ -259,6 +265,7 @@ export class AuthenticatorFormComponent implements OnInit {
       host: raw.host,
       tags: parseTagList(raw.tagsText),
       counter: raw.counter,
+      groupId: raw.groupId || null,
     };
     draft.secret = normalizeTotpSecret(draft.secret);
     if (!isValidTotpSecret(draft.secret)) {

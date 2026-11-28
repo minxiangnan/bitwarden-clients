@@ -30,10 +30,18 @@ import { PopOutComponent } from "../../platform/popup/components/pop-out.compone
 import { formatZhDateTime } from "../../platform/popup/format-zh-datetime";
 import { PopupHeaderComponent } from "../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../platform/popup/layout/popup-page.component";
+import {
+  arrangedForPlacement,
+  authenticatorSections,
+  groupIdFromList,
+  groupIdOf,
+  groupListId,
+  isGroupCatalog,
+  readGroupCatalog,
+} from "../authenticator-groups";
 import { parseAuthenticatorImport } from "../authenticator-import";
 import { filterAuthenticatorEntries, parseOtpAuthUri } from "../authenticator-otpauth";
 import { scanCurrentTabForOtpauth } from "../authenticator-scan";
-import { AuthenticatorGroup } from "../authenticator-ui-state";
 import { AuthenticatorEntryView } from "../authenticator.models";
 import { clipboardClearMs } from "../clipboard-delay";
 import {
@@ -72,8 +80,8 @@ import { McpAccessService } from "./mcp-access.service";
       [data-authenticator-row].cdk-drag-preview {
         scale: 1.02;
         border-radius: 12px;
-        border: 1px solid #e4c4b4;
-        background: #fffdf9;
+        border: 1px solid var(--zh-line);
+        background: var(--zh-surface);
         box-shadow: 0 10px 24px rgb(194 85 45 / 0.18);
         cursor: grabbing;
       }
@@ -113,6 +121,9 @@ export class AuthenticatorListComponent {
   private readonly codes = new Map<string, string>();
 
   protected readonly query = signal("");
+  protected readonly selecting = signal(false);
+  protected readonly selectedIds = signal<ReadonlySet<string>>(new Set());
+  protected readonly moveTarget = signal("");
   protected readonly scanning = signal(false);
   protected readonly scanError = signal<string | null>(null);
   protected readonly busyId = signal<string | null>(null);
@@ -142,7 +153,7 @@ export class AuthenticatorListComponent {
   });
   protected readonly visible = computed(() => {
     const filtered = filterAuthenticatorEntries(
-      this.state().entries.filter((entry) => !entry.deletedAt),
+      this.state().entries.filter((entry) => !entry.deletedAt && !isGroupCatalog(entry)),
       this.query(),
       false,
       "manual",
@@ -156,7 +167,14 @@ export class AuthenticatorListComponent {
     }
     return [...filtered].sort((a, b) => compareByTotpOrder(a, b, this.orderIndex().orderBySecret));
   });
-  protected readonly groups = computed(() => groupEntries(this.visible(), this.ui.group()));
+  protected readonly namedGroups = computed(() => readGroupCatalog(this.state().entries).groups);
+  protected readonly sections = computed(() =>
+    authenticatorSections(this.visible(), this.namedGroups(), {
+      collapsedIds: this.ui.collapsedGroupIds(),
+      searching: this.query().trim() !== "" || this.recentOnly(),
+    }),
+  );
+  protected readonly groupListId = groupListId;
 
   constructor() {
     const probe = this.authenticator.confirmServer;
@@ -316,7 +334,67 @@ export class AuthenticatorListComponent {
 
   /** Long-press drag follows the flat custom-order list. Grouped rows use the menu. */
   protected canDrag(): boolean {
-    return this.canReorder() && this.ui.group() === "none";
+    return this.canReorder() && !this.selecting();
+  }
+
+  protected openGroups(): void {
+    void this.router.navigate(["/authenticator-groups"]);
+  }
+
+  protected toggleSelecting(): void {
+    this.selecting.update((value) => !value);
+    this.selectedIds.set(new Set());
+  }
+
+  protected isSelected(id: string): boolean {
+    return this.selectedIds().has(id);
+  }
+
+  protected toggleSelected(entry: AuthenticatorEntryView): void {
+    const next = new Set(this.selectedIds());
+    if (next.has(entry.id)) {
+      next.delete(entry.id);
+    } else {
+      next.add(entry.id);
+    }
+    this.selectedIds.set(next);
+  }
+
+  protected entryGroupId(entry: AuthenticatorEntryView): string | null {
+    return groupIdOf(entry, this.namedGroups());
+  }
+
+  protected async assignGroup(
+    entry: AuthenticatorEntryView,
+    groupId: string | null,
+  ): Promise<void> {
+    if (this.readOnly() || entry.undecryptable) {
+      return;
+    }
+    try {
+      await this.authenticator.setEntryGroup(entry, groupId);
+    } catch {
+      this.failSave();
+    }
+  }
+
+  protected async moveSelected(): Promise<void> {
+    const chosen = this.visible().filter((entry) => this.selectedIds().has(entry.id));
+    if (chosen.length === 0 || this.busyId() != null) {
+      return;
+    }
+    this.busyId.set("selection");
+    try {
+      for (const entry of chosen) {
+        await this.authenticator.setEntryGroup(entry, this.moveTarget() || null);
+      }
+      this.selectedIds.set(new Set());
+      this.selecting.set(false);
+    } catch {
+      this.failSave();
+    } finally {
+      this.busyId.set(null);
+    }
   }
 
   /** Alt+Up and Alt+Down move the focused row. A plain click still copies. */
@@ -347,18 +425,66 @@ export class AuthenticatorListComponent {
     return entries[entries.length - 1]?.id === entry.id;
   }
 
-  protected async drop(
-    event: CdkDragDrop<AuthenticatorEntryView[]>,
-    entries: AuthenticatorEntryView[],
-  ): Promise<void> {
-    if (!this.canDrag() || event.previousIndex === event.currentIndex) {
+  protected async drop(event: CdkDragDrop<AuthenticatorEntryView[]>): Promise<void> {
+    if (!this.canDrag()) {
       return;
     }
-    const moved = entries[event.previousIndex];
+    const moved = event.item.data as AuthenticatorEntryView | undefined;
     if (moved == null) {
       return;
     }
-    await this.place(moved, event.currentIndex, entries);
+    const sections = this.sections();
+    const sectionOf = (listId: string) =>
+      sections.find((section) => groupListId(section.id) === listId);
+    const source = sectionOf(event.previousContainer.id);
+    const destination = sectionOf(event.container.id);
+    if (source == null || destination == null) {
+      return;
+    }
+    if (event.previousContainer === event.container) {
+      if (event.previousIndex === event.currentIndex) {
+        return;
+      }
+      await this.place(
+        moved,
+        event.currentIndex,
+        source.entries,
+        event.container.element.nativeElement,
+      );
+      return;
+    }
+    const arranged = arrangedForPlacement(destination.entries, moved, event.currentIndex);
+    const writes = placementAfterMove(
+      arranged.entries,
+      moved.id,
+      arranged.destinationIndex,
+      this.orderIndex(),
+    );
+    if (writes == null) {
+      this.toast.showToast({
+        variant: "error",
+        title: null,
+        message: this.i18n.t("authenticatorOrderUnsynced"),
+      });
+      return;
+    }
+    this.busyId.set(moved.id);
+    try {
+      await this.authenticator.placeInGroup(moved, groupIdFromList(event.container.id), writes);
+      await this.refreshOrders();
+    } catch (error) {
+      if (error instanceof TotpOrderCipherMissingError) {
+        this.toast.showToast({
+          variant: "error",
+          title: null,
+          message: this.i18n.t("authenticatorOrderUnsynced"),
+        });
+      } else {
+        this.failSave();
+      }
+    } finally {
+      this.busyId.set(null);
+    }
   }
 
   protected async moveEntry(
@@ -494,32 +620,6 @@ export const AUTHENTICATOR_DRAG_HOLD_MS = 400;
 
 /** The top copy bubble stays on screen for this long. */
 export const AUTHENTICATOR_COPY_TOAST_MS = 1500;
-
-function groupEntries(
-  entries: AuthenticatorEntryView[],
-  mode: AuthenticatorGroup,
-): { title: string; entries: AuthenticatorEntryView[] }[] {
-  if (mode === "none") {
-    return [{ title: "", entries }];
-  }
-  const groups = new Map<string, AuthenticatorEntryView[]>();
-  for (const entry of entries) {
-    const titles =
-      mode === "tag"
-        ? entry.tags && entry.tags.length > 0
-          ? entry.tags
-          : ["未分组"]
-        : [entry.issuer || "未分组"];
-    for (const title of titles) {
-      const list = groups.get(title) ?? [];
-      list.push(entry);
-      groups.set(title, list);
-    }
-  }
-  return [...groups.entries()]
-    .sort(([a], [b]) => a.localeCompare(b, "zh"))
-    .map(([title, grouped]) => ({ title, entries: grouped }));
-}
 
 function prefersReducedMotion(): boolean {
   return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;

@@ -364,7 +364,102 @@ bit-bottom-navigation button {
   color: var(--zh-faint) !important;
 }
 
+[data-zh-group] {
+  margin: 14px 4px 6px;
+}
+
+[data-zh-group-toggle] {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--zh-faint);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+[data-zh-group-name] {
+  color: var(--zh-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+[data-zh-group-count] {
+  color: var(--zh-faint);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-zh-group-empty] {
+  padding: 10px 12px;
+  color: var(--zh-faint);
+  font-size: 12px;
+  list-style: none;
+}
+
+[data-zh-auth-list][data-empty] {
+  min-height: 36px;
+}
+
+[data-zh-select-bar] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--zh-muted);
+  font-size: 12px;
+}
+
+[data-zh-select-bar] select {
+  min-width: 0;
+  flex: 1;
+  border: 1px solid var(--zh-input);
+  border-radius: 8px;
+  background: var(--zh-surface);
+  color: var(--zh-ink);
+  font-size: 13px;
+}
+
+[data-zh-select] {
+  margin-top: 6px;
+  accent-color: var(--zh-primary);
+}
+
+[data-zh-group-create] input,
+[data-zh-group-row] input {
+  border-color: var(--zh-input);
+  background: var(--zh-surface);
+  color: var(--zh-ink);
+}
+
+[data-zh-group-manage] {
+  background: var(--zh-surface);
+  border: 1px solid var(--zh-line);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+[data-zh-group-row] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--zh-line);
+  color: var(--zh-ink);
+}
+
+[data-zh-group-manage] [data-zh-group-row]:last-child {
+  border-bottom: 0;
+}
+
 [data-zh-auth-list] {
+  margin-bottom: 10px;
   background: var(--zh-surface);
   border: 1px solid var(--zh-line);
   border-radius: 16px;

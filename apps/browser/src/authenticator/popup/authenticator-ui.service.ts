@@ -17,6 +17,7 @@ export class AuthenticatorUiService {
   readonly sort = signal<AuthenticatorSort>(this.initial.sort);
   readonly group = signal<AuthenticatorGroup>(this.initial.group);
   readonly recentIds = signal<string[]>(this.initial.recentIds);
+  readonly collapsedGroupIds = signal<string[]>(this.initial.collapsedGroupIds);
   readonly recentOnly = signal(false);
 
   setSort(value: string): void {
@@ -34,11 +35,24 @@ export class AuthenticatorUiService {
     this.persist();
   }
 
+  collapsed(id: string): boolean {
+    return this.collapsedGroupIds().includes(id);
+  }
+
+  toggleCollapsed(id: string): void {
+    const current = this.collapsedGroupIds();
+    this.collapsedGroupIds.set(
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
+    );
+    this.persist();
+  }
+
   private persist(): void {
     writeAuthenticatorUi(this.storage, {
       sort: this.sort(),
       group: this.group(),
       recentIds: this.recentIds(),
+      collapsedGroupIds: this.collapsedGroupIds(),
     });
   }
 }

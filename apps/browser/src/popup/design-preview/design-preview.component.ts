@@ -5,7 +5,9 @@ import { BehaviorSubject, map } from "rxjs";
 
 import { ButtonModule, FormFieldModule, IconModule, ItemModule } from "@bitwarden/components";
 
+import { catalogExtras } from "../../authenticator/authenticator-groups";
 import { AuthenticatorEntryView } from "../../authenticator/authenticator.models";
+import { AuthenticatorGroupsComponent } from "../../authenticator/popup/authenticator-groups.component";
 import { AuthenticatorListComponent } from "../../authenticator/popup/authenticator-list.component";
 import { AuthenticatorService } from "../../authenticator/popup/authenticator.service";
 import { PopupHeaderComponent } from "../../platform/popup/layout/popup-header.component";
@@ -21,6 +23,7 @@ const previewEntries: AuthenticatorEntryView[] = [
     digits: 6,
     period: 30,
     notes: "这是一段完整备注，用来确认名称和备注都会换行显示，而不是被省略号截断。",
+    notesExtras: { "zh.totp.group": "work", "zh.totp.order": "1000" },
     favorite: true,
     sortOrder: 1,
     revisionDate: "",
@@ -36,6 +39,7 @@ const previewEntries: AuthenticatorEntryView[] = [
     digits: 8,
     period: 30,
     notes: "",
+    notesExtras: { "zh.totp.group": "life", "zh.totp.order": "1000" },
     favorite: false,
     sortOrder: 2,
     revisionDate: "",
@@ -54,6 +58,28 @@ const previewEntries: AuthenticatorEntryView[] = [
     favorite: false,
     sortOrder: 3,
     revisionDate: "",
+    creationDate: "",
+    undecryptable: false,
+  },
+  {
+    id: "catalog",
+    name: "分组目录",
+    issuer: "",
+    secret: "ZHGROUPCATALOG",
+    algorithm: "SHA1",
+    digits: 6,
+    period: 30,
+    notes: "",
+    notesExtras: catalogExtras(
+      [
+        { id: "work", name: "工作", order: 1000, extras: {} },
+        { id: "life", name: "生活", order: 2000, extras: {} },
+      ],
+      { "custom.flag": true },
+    ),
+    favorite: false,
+    sortOrder: 0,
+    revisionDate: "2026-11-28",
     creationDate: "",
     undecryptable: false,
   },
@@ -97,6 +123,7 @@ function previewAuthenticator(): AuthenticatorService {
     FormFieldModule,
     IconModule,
     ItemModule,
+    AuthenticatorGroupsComponent,
     AuthenticatorListComponent,
   ],
   providers: [{ provide: AuthenticatorService, useFactory: previewAuthenticator }],

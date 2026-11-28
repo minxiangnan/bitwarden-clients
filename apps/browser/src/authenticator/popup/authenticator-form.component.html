@@ -67,6 +67,16 @@
     }
 
     <bit-form-field>
+      <bit-label>{{ "authenticatorGroups" | i18n }}</bit-label>
+      <select bitInput formControlName="groupId">
+        <option value="">{{ "authenticatorUngrouped" | i18n }}</option>
+        @for (group of groupChoices(); track group.id) {
+          <option [value]="group.id">{{ group.name }}</option>
+        }
+      </select>
+    </bit-form-field>
+
+    <bit-form-field>
       <bit-label>{{ "notes" | i18n }}</bit-label>
       <textarea bitInput rows="2" formControlName="notes"></textarea>
     </bit-form-field>

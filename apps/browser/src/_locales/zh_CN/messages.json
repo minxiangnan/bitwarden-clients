@@ -9822,5 +9822,83 @@
   },
   "destructiveDraftBody": {
     "message": "这个页面的采集草稿会被清掉，不能恢复。"
+  },
+  "authenticatorGroups": {
+    "message": "分组"
+  },
+  "authenticatorUngrouped": {
+    "message": "未分组"
+  },
+  "authenticatorGroupNew": {
+    "message": "新分组"
+  },
+  "authenticatorGroupCreate": {
+    "message": "新建"
+  },
+  "authenticatorGroupRename": {
+    "message": "重命名"
+  },
+  "authenticatorGroupDelete": {
+    "message": "删除分组"
+  },
+  "authenticatorGroupDeleteContinue": {
+    "message": "继续"
+  },
+  "authenticatorGroupDeleteBody": {
+    "message": "分组里的验证码会移到未分组，不会被删除。"
+  },
+  "authenticatorGroupDeleteAgain": {
+    "message": "再次确认删除「$NAME$」？验证码会留在未分组。",
+    "placeholders": {
+      "name": {
+        "content": "$1",
+        "example": "工作"
+      }
+    }
+  },
+  "authenticatorGroupDeleteAccept": {
+    "message": "删除分组"
+  },
+  "authenticatorGroupEmpty": {
+    "message": "还没有分组。新建后，可以把验证码拖进去。"
+  },
+  "authenticatorGroupReorderHint": {
+    "message": "按住一行可以调整分组顺序。"
+  },
+  "authenticatorGroupNameInvalid": {
+    "message": "分组名称不能为空，也不能和已有分组重复。"
+  },
+  "authenticatorGroupDrop": {
+    "message": "拖到这里"
+  },
+  "authenticatorMoveToGroup": {
+    "message": "移到$NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1",
+        "example": "工作"
+      }
+    }
+  },
+  "authenticatorMoveToUngrouped": {
+    "message": "移到未分组"
+  },
+  "authenticatorSelect": {
+    "message": "选择"
+  },
+  "authenticatorSelectDone": {
+    "message": "完成"
+  },
+  "authenticatorMoveSelected": {
+    "message": "移动"
+  },
+  "authenticatorSelectedCount": {
+    "message": "已选 $COUNT$",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "3"
+      }
+    }
   }
 }

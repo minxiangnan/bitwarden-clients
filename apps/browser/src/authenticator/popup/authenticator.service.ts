@@ -39,6 +39,20 @@ import { EncString, EncryptService, SymmetricCryptoKey } from "@bitwarden/legacy
 
 import { buildAuthenticatorExport } from "../authenticator-export";
 import {
+  AuthenticatorGroupRecord,
+  catalogExtras,
+  GROUP_CATALOG_NAME,
+  GROUP_CATALOG_SECRET,
+  groupIdOf,
+  groupNameTaken,
+  isGroupCatalog,
+  nextGroupOrder,
+  normalizeGroupName,
+  notesExtrasWithGroup,
+  readGroupCatalog,
+  reorderGroupRecords,
+} from "../authenticator-groups";
+import {
   AuthenticatorKind,
   AuthenticatorNotesExtras,
   joinAuthenticatorNotes,
@@ -81,6 +95,10 @@ export type AuthenticatorDraft = {
   deletedAt?: string | null;
   /** Preserved trailer. Omit it to keep the trailer already stored on this entry. */
   notesExtras?: AuthenticatorNotesExtras;
+  /**
+   * Group to store. Null clears it (未分组). Omit the field to leave the stored group alone.
+   */
+  groupId?: string | null;
 };
 
 export type VaultTotpImport = {
@@ -108,6 +126,12 @@ export class TotpOrderCipherMissingError extends Error {
 }
 
 /** The server kept a newer revision. The local form must not overwrite it. */
+export class AuthenticatorGroupNameError extends Error {
+  constructor() {
+    super("分组名称不能为空，也不能和已有分组重复。");
+  }
+}
+
 export class AuthenticatorConflictError extends Error {
   constructor() {
     super("Authenticator entry was changed on another device.");
@@ -133,7 +157,7 @@ function newClientId(): string {
 function duplicateIds(entries: AuthenticatorEntryView[]): string[] {
   const groups = new Map<string, AuthenticatorEntryView[]>();
   for (const entry of entries) {
-    if (entry.undecryptable || !entry.secret || entry.deletedAt) {
+    if (entry.undecryptable || !entry.secret || entry.deletedAt || isGroupCatalog(entry)) {
       continue;
     }
     const key = [
@@ -415,7 +439,7 @@ export class AuthenticatorService {
     // An order already stored on the authenticator entry wins, matching Android.
     const fromEntry = new Map<string, number>();
     for (const entry of this.stateSubject.value.entries) {
-      if (entry.undecryptable) {
+      if (entry.undecryptable || isGroupCatalog(entry)) {
         continue;
       }
       const order = orderFromNotesExtras(entry.notesExtras);
@@ -468,7 +492,7 @@ export class AuthenticatorService {
     }
     const entries = [...this.stateSubject.value.entries];
     for (const entry of entries) {
-      if (entry.undecryptable) {
+      if (entry.undecryptable || isGroupCatalog(entry)) {
         continue;
       }
       const key = secretKey(entry.secret);
@@ -487,6 +511,126 @@ export class AuthenticatorService {
     if (missing.size > 0) {
       throw new TotpOrderCipherMissingError();
     }
+  }
+
+  /** Named groups from the hidden catalog entry. 未分组 is not a record. */
+  groupCatalog(): { catalogId: string | null; groups: AuthenticatorGroupRecord[] } {
+    const read = readGroupCatalog(this.stateSubject.value.entries);
+    return { catalogId: read.catalog?.id ?? null, groups: read.groups };
+  }
+
+  async createGroup(name: string): Promise<AuthenticatorGroupRecord> {
+    const groups = this.groupCatalog().groups;
+    const cleaned = normalizeGroupName(name);
+    if (cleaned == null || groupNameTaken(groups, cleaned)) {
+      throw new AuthenticatorGroupNameError();
+    }
+    const created: AuthenticatorGroupRecord = {
+      id: newClientId(),
+      name: cleaned,
+      order: nextGroupOrder(groups),
+      extras: {},
+    };
+    await this.writeGroupCatalog([...groups, created]);
+    return created;
+  }
+
+  async renameGroup(id: string, name: string): Promise<void> {
+    const groups = this.groupCatalog().groups;
+    const cleaned = normalizeGroupName(name);
+    if (cleaned == null || groupNameTaken(groups, cleaned, id)) {
+      throw new AuthenticatorGroupNameError();
+    }
+    await this.writeGroupCatalog(
+      groups.map((group) => (group.id === id ? { ...group, name: cleaned } : group)),
+    );
+  }
+
+  async moveGroup(id: string, destinationIndex: number): Promise<void> {
+    const groups = this.groupCatalog().groups;
+    const next = reorderGroupRecords(groups, id, destinationIndex);
+    if (next == null) {
+      return;
+    }
+    await this.writeGroupCatalog(next);
+  }
+
+  /**
+   * Removes the group and clears `zh.totp.group` on its entries.
+   * Entries stay in the vault and show under 未分组.
+   */
+  async deleteGroup(id: string): Promise<void> {
+    const members = this.stateSubject.value.entries.filter(
+      (entry) => !isGroupCatalog(entry) && groupIdOf(entry, [{ id }]) === id,
+    );
+    for (const entry of members) {
+      await this.setEntryGroup(entry, null);
+    }
+    const groups = this.groupCatalog().groups.filter((group) => group.id !== id);
+    await this.writeGroupCatalog(groups);
+  }
+
+  async setEntryGroup(entry: AuthenticatorEntryView, groupId: string | null): Promise<void> {
+    if (entry.undecryptable || isGroupCatalog(entry)) {
+      return;
+    }
+    const known = this.groupCatalog().groups;
+    const next = groupId && known.some((group) => group.id === groupId) ? groupId : null;
+    if (groupIdOf(entry, known) === next) {
+      return;
+    }
+    await this.save(
+      { ...draftFromView(entry), notesExtras: notesExtrasWithGroup(entry.notesExtras, next) },
+      entry.id,
+    );
+  }
+
+  /**
+   * Moves one entry into a group (null is 未分组) and writes order updates.
+   * The dragged row stores both the group and its new order. Other rows only change order.
+   */
+  async placeInGroup(
+    entry: AuthenticatorEntryView,
+    groupId: string | null,
+    writes: readonly { secret: string; order: number }[],
+  ): Promise<void> {
+    const known = this.groupCatalog().groups;
+    const nextGroup = groupId && known.some((group) => group.id === groupId) ? groupId : null;
+    const key = secretKey(entry.secret);
+    const moved = writes.find((write) => secretKey(write.secret) === key);
+    let extras = notesExtrasWithGroup(entry.notesExtras, nextGroup);
+    if (moved) {
+      extras = notesExtrasWithOrder(extras, moved.order);
+    }
+    await this.save({ ...draftFromView(entry), notesExtras: extras }, entry.id, moved?.order);
+    const others = writes.filter((write) => secretKey(write.secret) !== key);
+    if (others.length > 0) {
+      await this.writeTotpOrders(others);
+    }
+  }
+
+  private async writeGroupCatalog(groups: readonly AuthenticatorGroupRecord[]): Promise<void> {
+    const existing = readGroupCatalog(this.stateSubject.value.entries).catalog;
+    const extras = catalogExtras(groups, existing?.notesExtras);
+    if (existing) {
+      await this.save(
+        { ...draftFromView(existing), notes: "", notesExtras: extras },
+        existing.id,
+        existing.sortOrder,
+      );
+      return;
+    }
+    await this.save({
+      name: GROUP_CATALOG_NAME,
+      issuer: "",
+      secret: GROUP_CATALOG_SECRET,
+      algorithm: "SHA1",
+      digits: 6,
+      period: 30,
+      notes: "",
+      favorite: false,
+      notesExtras: extras,
+    });
   }
 
   /** Swaps sortOrder with the neighboring entry. Undecryptable entries are left unchanged. */
@@ -599,12 +743,14 @@ export class AuthenticatorService {
     if (issuer) {
       request.issuer = await this.encrypt(issuer, key);
     }
-    const storedExtras =
-      draft.notesExtras !== undefined
-        ? draft.notesExtras
-        : id
-          ? this.stateSubject.value.entries.find((entry) => entry.id === id)?.notesExtras
-          : undefined;
+    const storedEntry = id
+      ? this.stateSubject.value.entries.find((entry) => entry.id === id)
+      : undefined;
+    let storedExtras =
+      draft.notesExtras !== undefined ? draft.notesExtras : storedEntry?.notesExtras;
+    if (draft.groupId !== undefined) {
+      storedExtras = notesExtrasWithGroup(storedExtras, draft.groupId);
+    }
     const notes = joinAuthenticatorNotes(
       draft.notes.trim(),
       {

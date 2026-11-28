@@ -7,11 +7,20 @@ export type AuthenticatorUiState = {
   sort: AuthenticatorSort;
   group: AuthenticatorGroup;
   recentIds: string[];
+  /** Group ids the person collapsed. Empty string is 未分组. This device only. */
+  collapsedGroupIds: string[];
 };
 
-const DEFAULT_UI: AuthenticatorUiState = { sort: "manual", group: "none", recentIds: [] };
+const DEFAULT_UI: AuthenticatorUiState = {
+  sort: "manual",
+  group: "none",
+  recentIds: [],
+  collapsedGroupIds: [],
+};
 
-export function readAuthenticatorUi(storage: Pick<Storage, "getItem"> | null): AuthenticatorUiState {
+export function readAuthenticatorUi(
+  storage: Pick<Storage, "getItem"> | null,
+): AuthenticatorUiState {
   if (storage == null) {
     return { ...DEFAULT_UI, recentIds: [] };
   }
@@ -22,6 +31,9 @@ export function readAuthenticatorUi(storage: Pick<Storage, "getItem"> | null): A
       group: parsed.group === "issuer" || parsed.group === "tag" ? parsed.group : "none",
       recentIds: Array.isArray(parsed.recentIds)
         ? parsed.recentIds.filter((id) => typeof id === "string").slice(0, 8)
+        : [],
+      collapsedGroupIds: Array.isArray(parsed.collapsedGroupIds)
+        ? parsed.collapsedGroupIds.filter((id) => typeof id === "string").slice(0, 50)
         : [],
     };
   } catch {
