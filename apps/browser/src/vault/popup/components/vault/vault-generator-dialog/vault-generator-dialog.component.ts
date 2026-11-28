@@ -109,7 +109,6 @@ export class VaultGeneratorDialogComponent {
       // default to email
       this.selectButtonText = this.i18nService.t("useThisEmail");
     }
-    this.generatedValue = undefined;
   };
 
   /**

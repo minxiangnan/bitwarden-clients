@@ -1,3 +1,4 @@
+<tools-generator-copy-notice />
 <bit-card class="tw-flex tw-justify-between tw-mb-4">
   <div class="tw-grow tw-flex tw-items-center">
     <bit-color-password class="tw-font-mono" [password]="value$ | async"></bit-color-password>
@@ -17,10 +18,10 @@
       type="button"
       bitIconButton="bwi-clone"
       buttonType="primaryGhost"
-      showToast
       [label]="credentialTypeCopyLabel$ | async"
       [appCopyClick]="value$ | async"
-      [valueLabel]="credentialTypeLabel$ | async"
+      data-testid="generator-copy"
+      (click)="showCopyNotice()"
       [disabled]="!(algorithm$ | async)"
     >
       {{ credentialTypeCopyLabel$ | async }}
@@ -63,19 +64,16 @@
       @let showAlgorithm = showAlgorithm$ | async;
       @let account = account$ | async;
       @if (showAlgorithm?.id === Algorithm.catchall) {
-        <tools-catchall-settings [account]="account" (onUpdated)="generate('catchall settings')" />
+        <tools-catchall-settings [account]="account" />
       }
       @if (forwarderId$ | async; as forwarderId) {
         <tools-forwarder-settings [forwarder]="forwarderId" [account]="account" />
       }
       @if (showAlgorithm?.id === Algorithm.plusAddress) {
-        <tools-subaddress-settings
-          [account]="account"
-          (onUpdated)="generate('subaddress settings')"
-        />
+        <tools-subaddress-settings [account]="account" />
       }
       @if (showAlgorithm?.id === Algorithm.username) {
-        <tools-username-settings [account]="account" (onUpdated)="generate('username settings')" />
+        <tools-username-settings [account]="account" />
       }
     </bit-card>
   </div>

@@ -9394,6 +9394,12 @@
   "authenticatorCodeCopied": {
     "message": "Code copied"
   },
+  "generatorPasswordCopied": {
+    "message": "Password copied"
+  },
+  "generatorUsernameCopied": {
+    "message": "Username copied"
+  },
   "authenticatorImport": {
     "message": "Import from vault"
   },

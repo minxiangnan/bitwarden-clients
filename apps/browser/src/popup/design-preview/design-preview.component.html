@@ -70,31 +70,7 @@
         </form>
       }
       @case ("generator") {
-        <p data-zh-code class="tw-m-0 tw-font-mono tw-text-center">k3-mQ9-vL2p</p>
-        <div class="tw-mt-4 tw-flex tw-gap-2">
-          <button bitButton type="button" buttonType="primary" class="tw-flex-1">复制</button>
-          <button bitButton type="button" buttonType="secondary" class="tw-flex-1">重新生成</button>
-        </div>
-        <bit-item-group class="tw-mt-4">
-          <bit-item>
-            <button type="button" bit-item-content>
-              <span>长度</span>
-              <span slot="end" class="tw-text-muted">14</span>
-            </button>
-          </bit-item>
-          <bit-item>
-            <button type="button" bit-item-content>
-              <span>数字</span>
-              <span slot="end" class="tw-text-muted">开</span>
-            </button>
-          </bit-item>
-          <bit-item>
-            <button type="button" bit-item-content>
-              <span>符号</span>
-              <span slot="end" class="tw-text-muted">开</span>
-            </button>
-          </bit-item>
-        </bit-item-group>
+        <app-generator-preview />
       }
       @case ("settings") {
         <bit-item-group>
@@ -126,7 +102,7 @@
           <bit-item>
             <button type="button" bit-item-content>
               <span>版本</span>
-              <span slot="end" class="tw-text-muted">2026.11.28</span>
+              <span slot="end" class="tw-text-muted">2026.11.29</span>
             </button>
           </bit-item>
           <bit-item>
