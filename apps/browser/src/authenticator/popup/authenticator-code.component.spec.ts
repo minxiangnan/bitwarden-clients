@@ -43,9 +43,11 @@ describe("AuthenticatorCodeComponent", () => {
     expect(fixture.nativeElement.textContent).toContain("123 456");
     expect(fixture.nativeElement.textContent).toContain("30");
     const countdown = fixture.nativeElement.querySelector("[data-zh-countdown]");
+    const meta = countdown.querySelector("[data-zh-meta]");
     expect(countdown).not.toBeNull();
     expect(countdown.querySelector("[data-zh-countdown-track]").parentElement).toBe(countdown);
-    expect(countdown.querySelector("[data-zh-countdown-seconds]").parentElement).toBe(countdown);
+    expect(meta.querySelector("[data-zh-countdown-seconds]").parentElement).toBe(meta);
+    expect(meta.querySelector("[data-zh-next]")).toBeNull();
     expect(fixture.nativeElement.querySelector("[data-zh-ring]")).toBeNull();
     expect(
       fixture.nativeElement.querySelector("[data-zh-countdown]").hasAttribute("data-zh-urgent"),
@@ -71,7 +73,10 @@ describe("AuthenticatorCodeComponent", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     fixture.detectChanges();
 
+    const meta = fixture.nativeElement.querySelector("[data-zh-meta]");
     expect(fixture.nativeElement.textContent).toContain("下一段");
+    expect(meta.querySelector("[data-zh-next]").parentElement).toBe(meta);
+    expect(meta.querySelector("[data-zh-countdown-seconds]").parentElement).toBe(meta);
     expect(
       fixture.nativeElement.querySelector("[data-zh-countdown]").hasAttribute("data-zh-urgent"),
     ).toBe(true);
