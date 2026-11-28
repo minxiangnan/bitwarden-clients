@@ -13,6 +13,8 @@ import { AuthenticatorService } from "../../authenticator/popup/authenticator.se
 import { PopupHeaderComponent } from "../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../platform/popup/layout/popup-page.component";
 
+import { GeneratorPreviewComponent } from "./generator-preview.component";
+
 const previewEntries: AuthenticatorEntryView[] = [
   {
     id: "gh",
@@ -125,6 +127,7 @@ function previewAuthenticator(): AuthenticatorService {
     ItemModule,
     AuthenticatorGroupsComponent,
     AuthenticatorListComponent,
+    GeneratorPreviewComponent,
   ],
   providers: [{ provide: AuthenticatorService, useFactory: previewAuthenticator }],
   host: { class: "tw-block tw-h-full" },

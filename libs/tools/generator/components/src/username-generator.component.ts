@@ -11,6 +11,7 @@ import {
   OnInit,
   Output,
   SimpleChanges,
+  viewChild,
 } from "@angular/core";
 import { FormBuilder, ReactiveFormsModule } from "@angular/forms";
 import {
@@ -70,12 +71,19 @@ import {
   AlgorithmsByType,
   Type,
   Algorithm,
+  CredentialType,
 } from "@bitwarden/generator-core";
 import { GeneratorHistoryService } from "@bitwarden/generator-history";
 import { I18nPipe } from "@bitwarden/ui-common";
 
 import { CatchallSettingsComponent } from "./catchall-settings.component";
 import { ForwarderSettingsComponent } from "./forwarder-settings.component";
+import { GeneratorCopyNoticeComponent } from "./generator-copy-notice.component";
+import {
+  createGeneratorSession,
+  generatorCopyMessageKey,
+  latestStoredCredential,
+} from "./generator-session";
 import { SubaddressSettingsComponent } from "./subaddress-settings.component";
 import { UsernameSettingsComponent } from "./username-settings.component";
 import { toAlgorithmInfo, translate } from "./util";
@@ -99,6 +107,7 @@ const NONE_SELECTED = "none";
     TooltipDirective,
     BitIconButtonComponent,
     CopyClickDirective,
+    GeneratorCopyNoticeComponent,
     SectionComponent,
     SectionHeaderComponent,
     TypographyModule,
@@ -134,6 +143,18 @@ export class UsernameGeneratorComponent implements OnInit, OnChanges, OnDestroy 
     private formBuilder: FormBuilder,
     private ariaLive: LiveAnnouncer,
   ) {}
+
+  private readonly copyNotice = viewChild(GeneratorCopyNoticeComponent);
+
+  private copyCategory: CredentialType = Type.username;
+
+  private readonly session = createGeneratorSession({
+    readHistory: (category) => this.readStored(category),
+    generate: (source) => {
+      void this.generate(source);
+    },
+    show: (value, category) => this.showStored(value, category),
+  });
 
   /** exports algorithm symbols to the template */
   protected readonly Algorithm = Algorithm;
@@ -508,19 +529,16 @@ export class UsernameGeneratorComponent implements OnInit, OnChanges, OnDestroy 
         activeForwarder$.next(forwarder.active);
       });
 
-    // automatically regenerate when the algorithm switches if the algorithm
-    // allows it; otherwise set a placeholder
-    this.maybeAlgorithm$.pipe(takeUntil(this.destroyed)).subscribe((a) => {
+    // Show the last username. Generate only when this category has never been stored.
+    this.maybeAlgorithm$.pipe(takeUntil(this.destroyed)).subscribe((algorithm) => {
       this.zone.run(() => {
-        if (a?.capabilities?.autogenerate) {
-          this.log.debug("autogeneration enabled");
-          this.generate("autogenerate").catch((e: unknown) => {
-            this.log.error(e as object, "a failure occurred during autogeneration");
-          });
-        } else {
-          this.log.debug("autogeneration disabled; clearing generated credential");
-          this.generatedCredential$.next(undefined);
+        if (algorithm?.type) {
+          this.copyCategory = algorithm.type;
         }
+        if (!algorithm?.capabilities?.autogenerate || !algorithm.type) {
+          return;
+        }
+        this.session.onAlgorithm(algorithm.type, true);
       });
     });
 
@@ -600,6 +618,9 @@ export class UsernameGeneratorComponent implements OnInit, OnChanges, OnDestroy 
    *  origin in the debugger.
    */
   protected async generate(source: string) {
+    if (source === this.USER_REQUEST) {
+      this.session.requested();
+    }
     const algorithm = await firstValueFrom(this.algorithm$);
     const request: GenerateRequest = { source, algorithm: algorithm.id };
     if (this.website) {
@@ -608,6 +629,25 @@ export class UsernameGeneratorComponent implements OnInit, OnChanges, OnDestroy 
 
     this.log.debug(request, "generation requested");
     this.generate$.next(request);
+  }
+
+  protected showCopyNotice(): void {
+    this.copyNotice()?.show(this.i18nService.t(generatorCopyMessageKey(this.copyCategory)));
+  }
+
+  private async readStored(category: CredentialType): Promise<string | null> {
+    const account = await firstValueFrom(this.account$);
+    const history = await firstValueFrom(this.generatorHistoryService.credentials$(account.id));
+    return latestStoredCredential(history, category);
+  }
+
+  private showStored(value: string, category: CredentialType): void {
+    const generated = new GeneratedCredential(value, category, new Date(), "restored");
+    this.zone.run(() => {
+      this.copyCategory = category;
+      this.generatedCredential$.next(generated);
+      this.onGenerated.next(generated);
+    });
   }
 
   private toOptions(algorithms: AlgorithmMetadata[]) {

@@ -11,6 +11,7 @@ import {
   OnInit,
   Output,
   SimpleChanges,
+  viewChild,
 } from "@angular/core";
 import {
   BehaviorSubject,
@@ -58,12 +59,19 @@ import {
   Algorithm,
   AlgorithmMetadata,
   Type,
+  CredentialType,
   GeneratorProfile,
   Profile,
 } from "@bitwarden/generator-core";
 import { GeneratorHistoryService } from "@bitwarden/generator-history";
 import { I18nPipe } from "@bitwarden/ui-common";
 
+import { GeneratorCopyNoticeComponent } from "./generator-copy-notice.component";
+import {
+  createGeneratorSession,
+  generatorCopyMessageKey,
+  latestStoredCredential,
+} from "./generator-session";
 import { PassphraseSettingsComponent } from "./passphrase-settings.component";
 import { PasswordSettingsComponent } from "./password-settings.component";
 import { toAlgorithmInfo, translate } from "./util";
@@ -83,6 +91,7 @@ import { toAlgorithmInfo, translate } from "./util";
     TooltipDirective,
     BitIconButtonComponent,
     CopyClickDirective,
+    GeneratorCopyNoticeComponent,
     PasswordSettingsComponent,
     PassphraseSettingsComponent,
     AsyncPipe,
@@ -101,6 +110,18 @@ export class PasswordGeneratorComponent implements OnInit, OnChanges, OnDestroy 
     private zone: NgZone,
     private ariaLive: LiveAnnouncer,
   ) {}
+
+  private readonly copyNotice = viewChild(GeneratorCopyNoticeComponent);
+
+  private copyCategory: CredentialType = Type.password;
+
+  private readonly session = createGeneratorSession({
+    readHistory: (category) => this.readStored(category),
+    generate: (source) => {
+      void this.generate(source);
+    },
+    show: (value, category) => this.showStored(value, category),
+  });
 
   /** exports algorithm symbols to the template */
   protected readonly Algorithm = Algorithm;
@@ -177,11 +198,32 @@ export class PasswordGeneratorComponent implements OnInit, OnChanges, OnDestroy 
    *  origin in the debugger.
    */
   protected async generate(source: string) {
+    if (source === this.USER_REQUEST) {
+      this.session.requested();
+    }
     const algorithm = await firstValueFrom(this.algorithm$);
     const request: GenerateRequest = { source, algorithm: algorithm.id, profile: this.profile };
 
     this.log.debug(request, "generation requested");
     this.generate$.next(request);
+  }
+
+  protected showCopyNotice(): void {
+    this.copyNotice()?.show(this.i18nService.t(generatorCopyMessageKey(this.copyCategory)));
+  }
+
+  private async readStored(category: CredentialType): Promise<string | null> {
+    const account = await firstValueFrom(this.account$);
+    const history = await firstValueFrom(this.generatorHistoryService.credentials$(account.id));
+    return latestStoredCredential(history, category);
+  }
+
+  private showStored(value: string, category: CredentialType): void {
+    this.zone.run(() => {
+      this.copyCategory = category;
+      this.value$.next(value);
+      this.onGenerated.next(new GeneratedCredential(value, category, new Date(), "restored"));
+    });
   }
 
   /** Tracks changes to the selected credential type
@@ -320,18 +362,16 @@ export class PasswordGeneratorComponent implements OnInit, OnChanges, OnDestroy 
         });
       });
 
-    // generate on load unless the generator prohibits it
-    this.maybeAlgorithm$.pipe(takeUntil(this.destroyed)).subscribe((a) => {
+    // Show the last value for this category. Generate only when nothing is stored yet.
+    // Switching password/passphrase, and editing options, leave the value in place.
+    this.maybeAlgorithm$.pipe(takeUntil(this.destroyed)).subscribe((algorithm) => {
       this.zone.run(() => {
-        if (a?.capabilities?.autogenerate) {
-          this.log.debug("autogeneration enabled");
-          this.generate("autogenerate").catch((e: unknown) => {
-            this.log.error(e as object, "a failure occurred during autogeneration");
-          });
-        } else {
-          this.log.debug("autogeneration disabled; clearing generated credential");
+        this.copyCategory = algorithm.type;
+        if (!algorithm.capabilities?.autogenerate) {
           this.value$.next("-");
+          return;
         }
+        this.session.onAlgorithm(algorithm.type, true);
       });
     });
 

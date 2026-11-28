@@ -9391,6 +9391,12 @@
   "authenticatorCodeCopied": {
     "message": "已复制验证码"
   },
+  "generatorPasswordCopied": {
+    "message": "密码已复制"
+  },
+  "generatorUsernameCopied": {
+    "message": "用户名已复制"
+  },
   "copiedCheck": {
     "message": "已复制 ✓"
   },
