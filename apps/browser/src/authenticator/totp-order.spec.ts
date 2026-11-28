@@ -142,9 +142,38 @@ describe("totp order", () => {
     ]);
   });
 
-  it("refuses a row that has no login cipher", () => {
+  it("numbers a standalone row when it has no login cipher", () => {
     const entries = [row("a", ada, 1), row("b", bea, 2)];
 
-    expect(placementAfterMove(entries, "b", 0, index({ [ada]: 1000 }, [ada]))).toBeNull();
+    expect(placementAfterMove(entries, "b", 0, index({ [ada]: 1000 }, []))).toEqual([
+      { secret: bea, order: 0 },
+    ]);
+  });
+
+  it("renumbers standalone rows when neither neighbor has a number", () => {
+    const entries = [row("a", ada, 1), row("b", bea, 2)];
+
+    expect(placementAfterMove(entries, "b", 0, index({}, []))).toEqual([
+      { secret: bea, order: 1000 },
+      { secret: ada, order: 2000 },
+    ]);
+  });
+
+  it("renumbers standalone rows when the gap is too small", () => {
+    const entries = [row("a", ada, 1), row("b", bea, 2), row("c", cy, 3)];
+
+    expect(
+      placementAfterMove(entries, "c", 1, index({ [ada]: 1000, [bea]: 1000.0005, [cy]: 3000 }, [])),
+    ).toEqual([
+      { secret: ada, order: 1000 },
+      { secret: cy, order: 2000 },
+      { secret: bea, order: 3000 },
+    ]);
+  });
+
+  it("does not write an entry that could not be decrypted", () => {
+    const entries = [row("a", ada, 1), row("b", bea, 2, { undecryptable: true })];
+
+    expect(placementAfterMove(entries, "b", 0, index({}, []))).toBeNull();
   });
 });

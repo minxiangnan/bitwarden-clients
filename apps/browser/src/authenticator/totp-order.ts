@@ -65,10 +65,12 @@ export function compareByTotpOrder(
 /**
  * Order values to persist after a row lands at `destinationIndex` in `entries`
  * (the index in the list that still contains the moved row).
- * Returns null when the moved row has no login cipher to store the field on.
+ * Returns null when the moved row cannot be saved.
  * One write is the midpoint of the neighbors. The whole list is numbered only
  * when that midpoint would collapse, or when neither neighbor has a number
  * (a single new number cannot sit between two unnumbered rows).
+ * Standalone entries are included. The caller stores each value on the
+ * authenticator entry and, when a login exists, on that cipher too.
  */
 export function placementAfterMove(
   entries: AuthenticatorEntryView[],
@@ -82,9 +84,6 @@ export function placementAfterMove(
     return null;
   }
   const movedSecret = secretKey(moved.secret);
-  if (!index.secretsWithCipher.has(movedSecret)) {
-    return null;
-  }
   if (from === destinationIndex) {
     return [];
   }
@@ -99,7 +98,7 @@ export function placementAfterMove(
   if (!decision.renumber) {
     return [{ secret: movedSecret, order: decision.value }];
   }
-  const writable = final.filter((entry) => index.secretsWithCipher.has(secretKey(entry.secret)));
+  const writable = final.filter((entry) => !entry.undecryptable);
   return writable.map((entry, position) => ({
     secret: secretKey(entry.secret),
     order: (position + 1) * TOTP_ORDER_STEP,

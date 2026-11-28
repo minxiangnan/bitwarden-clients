@@ -45,6 +45,11 @@ export type AuthenticatorEntryView = {
   tags?: string[];
   counter?: number;
   deletedAt?: string | null;
+  /**
+   * Trailer keys hidden from the notes field, including `zh.totp.order`.
+   * Absent on older fixtures. A save keeps the stored trailer when this is omitted.
+   */
+  notesExtras?: Record<string, unknown>;
 };
 
 /** camelCase body for POST and PUT. Name, issuer, secret, and notes are EncStrings. */
