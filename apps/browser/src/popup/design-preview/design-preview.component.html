@@ -1,5 +1,7 @@
 @if (screen() === "authenticator") {
   <app-authenticator-list />
+} @else if (screen() === "groups") {
+  <app-authenticator-groups />
 } @else {
   <popup-page>
     <popup-header slot="header" [pageTitle]="title()"></popup-header>
@@ -124,7 +126,7 @@
           <bit-item>
             <button type="button" bit-item-content>
               <span>版本</span>
-              <span slot="end" class="tw-text-muted">2026.11.27</span>
+              <span slot="end" class="tw-text-muted">2026.11.28</span>
             </button>
           </bit-item>
           <bit-item>

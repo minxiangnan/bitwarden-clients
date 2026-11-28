@@ -1,4 +1,5 @@
 import { entryKind } from "./authenticator-codes";
+import { isGroupCatalog } from "./authenticator-groups";
 import { toOtpAuthUri } from "./authenticator-otpauth";
 import { AuthenticatorEntryView } from "./authenticator.models";
 
@@ -31,7 +32,7 @@ export function buildAuthenticatorExport(
     format: "zh-authenticator",
     warning: AUTHENTICATOR_EXPORT_WARNING,
     items: entries
-      .filter((entry) => !entry.undecryptable && entry.secret)
+      .filter((entry) => !entry.undecryptable && entry.secret && !isGroupCatalog(entry))
       .map((entry) => ({
         otpauth: toOtpAuthUri(entry),
         kind: entryKind(entry),

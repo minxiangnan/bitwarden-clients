@@ -1,0 +1,86 @@
+<popup-page>
+  <popup-header slot="header" [pageTitle]="'authenticatorGroups' | i18n" showBackButton>
+  </popup-header>
+
+  @if (readOnly()) {
+    <p class="tw-mb-3 tw-rounded-lg tw-bg-background-alt tw-p-3 tw-text-sm tw-text-main">
+      {{ "authenticatorOffline" | i18n }}
+    </p>
+  }
+
+  <form data-zh-group-create class="tw-mb-4 tw-flex tw-gap-2" (ngSubmit)="create()">
+    <input
+      bitInput
+      class="tw-min-w-0 tw-flex-1"
+      name="groupName"
+      [placeholder]="'authenticatorGroupNew' | i18n"
+      [attr.aria-label]="'authenticatorGroupNew' | i18n"
+      [ngModel]="name()"
+      (ngModelChange)="name.set($event)"
+      [disabled]="readOnly() || busy()"
+    />
+    <button
+      type="submit"
+      bitButton
+      buttonType="primary"
+      size="small"
+      [disabled]="readOnly() || busy()"
+    >
+      {{ "authenticatorGroupCreate" | i18n }}
+    </button>
+  </form>
+
+  @if (groups().length === 0) {
+    <p data-zh-empty>{{ "authenticatorGroupEmpty" | i18n }}</p>
+  } @else {
+    <ul
+      data-zh-group-manage
+      class="tw-m-0 tw-list-none tw-p-0"
+      cdkDropList
+      (cdkDropListDropped)="drop($event)"
+    >
+      @for (group of groups(); track group.id) {
+        <li
+          data-zh-group-row
+          cdkDrag
+          [cdkDragStartDelay]="dragHoldMs"
+          [cdkDragDisabled]="readOnly() || busy()"
+        >
+          @if (editingId() === group.id) {
+            <input
+              bitInput
+              class="tw-min-w-0 tw-flex-1"
+              [ngModel]="editingName()"
+              (ngModelChange)="editingName.set($event)"
+              (blur)="saveRename(group)"
+              (keydown.enter)="saveRename(group)"
+            />
+          } @else {
+            <span data-zh-group-name>{{ group.name }}</span>
+          }
+          <span class="tw-ml-auto tw-flex tw-gap-1">
+            <button
+              type="button"
+              data-zh-quiet
+              (click)="startRename(group)"
+              [disabled]="readOnly()"
+            >
+              {{ "authenticatorGroupRename" | i18n }}
+            </button>
+            <button
+              type="button"
+              data-zh-quiet
+              (click)="remove(group)"
+              [disabled]="readOnly() || busy()"
+            >
+              {{ "authenticatorGroupDelete" | i18n }}
+            </button>
+          </span>
+        </li>
+      }
+    </ul>
+    <p class="tw-mb-0 tw-mt-2 tw-text-xs tw-text-muted">
+      {{ "authenticatorGroupReorderHint" | i18n }}
+    </p>
+  }
+</popup-page>

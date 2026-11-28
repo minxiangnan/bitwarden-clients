@@ -21,7 +21,6 @@ import { buildAuthenticatorExport } from "../authenticator-export";
 import { parseAuthenticatorImport } from "../authenticator-import";
 import { decodeQrPayload } from "../authenticator-scan";
 
-import { AuthenticatorUiService } from "./authenticator-ui.service";
 import { AuthenticatorDraft, AuthenticatorService } from "./authenticator.service";
 
 @Component({
@@ -44,8 +43,6 @@ export class AuthenticatorToolsComponent {
   private readonly toast = inject(ToastService);
   private readonly i18n = inject(I18nService);
   private readonly dialogService = inject(DialogService);
-  protected readonly ui = inject(AuthenticatorUiService);
-
   protected readonly importText = signal("");
   protected readonly importingFile = signal(false);
   protected readonly showVault = signal(false);
@@ -98,6 +95,10 @@ export class AuthenticatorToolsComponent {
 
   protected help(): void {
     void this.router.navigate(["/authenticator-help"]);
+  }
+
+  protected openGroups(): void {
+    void this.router.navigate(["/authenticator-groups"]);
   }
 
   protected async showVaultImport(): Promise<void> {

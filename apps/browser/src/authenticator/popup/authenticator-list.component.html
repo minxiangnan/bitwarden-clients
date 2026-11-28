@@ -66,10 +66,46 @@
       >
         {{ "authenticatorScanTab" | i18n }}
       </button>
+      <button type="button" data-zh-quiet (click)="openGroups()">
+        {{ "authenticatorGroups" | i18n }}
+      </button>
+      <button
+        type="button"
+        data-zh-quiet
+        [attr.data-active]="selecting() ? '' : null"
+        [attr.aria-pressed]="selecting()"
+        (click)="toggleSelecting()"
+      >
+        {{ (selecting() ? "authenticatorSelectDone" : "authenticatorSelect") | i18n }}
+      </button>
       <button type="button" data-zh-quiet (click)="openTools()">
         {{ "authenticatorTools" | i18n }}
       </button>
     </div>
+    @if (selecting()) {
+      <div data-zh-select-bar>
+        <span>{{ "authenticatorSelectedCount" | i18n: selectedIds().size }}</span>
+        <select
+          data-zh-select-target
+          [ngModel]="moveTarget()"
+          (ngModelChange)="moveTarget.set($event)"
+          [attr.aria-label]="'authenticatorGroups' | i18n"
+        >
+          <option value="">{{ "authenticatorUngrouped" | i18n }}</option>
+          @for (group of namedGroups(); track group.id) {
+            <option [value]="group.id">{{ group.name }}</option>
+          }
+        </select>
+        <button
+          type="button"
+          data-zh-quiet
+          [disabled]="selectedIds().size === 0 || busyId() !== null || readOnly()"
+          (click)="moveSelected()"
+        >
+          {{ "authenticatorMoveSelected" | i18n }}
+        </button>
+      </div>
+    }
     @if (scanError()) {
       <p class="tw-mb-0 tw-text-sm tw-text-danger" role="alert">{{ scanError() }}</p>
     }
@@ -81,118 +117,172 @@
     </p>
   }
 
-  @for (group of groups(); track group.title) {
-    @if (group.title) {
-      <h2 data-zh-section>{{ group.title }}</h2>
-    }
-    <ul
-      #orderList
-      data-zh-auth-list
-      class="tw-m-0 tw-list-none tw-p-0"
-      cdkDropList
-      [cdkDropListAutoScrollDisabled]="false"
-      [cdkDropListDisabled]="!canDrag()"
-      (cdkDropListDropped)="drop($event, group.entries)"
-    >
-      @for (entry of group.entries; track entry.id) {
-        <li
-          data-authenticator-row
-          class="tw-bg-transparent"
-          cdkDrag
-          cdkDragLockAxis="y"
-          [cdkDragStartDelay]="dragHoldMs"
-          [attr.data-entry-id]="entry.id"
-          [cdkDragDisabled]="!canDrag() || entry.undecryptable"
-          (keydown)="onRowKey($event, entry, group.entries, orderList)"
-        >
-          <div data-zh-auth-row class="tw-flex tw-items-start tw-gap-1">
-            <button
-              type="button"
-              class="tw-flex tw-min-w-0 tw-flex-1 tw-items-start tw-gap-2 tw-border-0 tw-bg-transparent tw-p-0 tw-text-left"
-              [attr.aria-label]="'authenticatorCopyAction' | i18n"
-              [attr.aria-keyshortcuts]="'Alt+ArrowUp Alt+ArrowDown'"
-              (click)="copy(entry)"
-            >
-              <span class="tw-min-w-0 tw-flex-1">
-                <span
-                  data-zh-auth-title
-                  class="tw-text-sm tw-font-medium tw-leading-5 tw-text-main"
-                >
-                  {{ rowTitle(entry) }}
-                </span>
-                @if (rowNotes(entry); as notes) {
-                  <span data-zh-auth-notes class="tw-text-xs tw-leading-4 tw-text-muted">{{
-                    notes
-                  }}</span>
-                }
-                @if (aliases()[entry.id]; as alias) {
-                  <span data-zh-auth-notes class="tw-text-xs tw-leading-4 tw-text-muted">{{
-                    alias
-                  }}</span>
-                }
-                @if (entry.undecryptable) {
-                  <span data-zh-auth-notes class="tw-text-xs tw-text-danger">{{
-                    "authenticatorUndecryptable" | i18n
-                  }}</span>
-                }
-              </span>
-              @if (!entry.undecryptable) {
-                <span class="tw-flex tw-shrink-0 tw-flex-col tw-items-end">
-                  <app-authenticator-code
-                    [entry]="entry"
-                    (codeChange)="rememberCode(entry.id, $event)"
-                  />
-                </span>
-              }
-            </button>
-            <button
-              type="button"
-              data-zh-auth-menu
-              class="tw-shrink-0 tw-border-0 tw-bg-transparent tw-p-1 tw-text-sm tw-leading-none tw-text-muted"
-              [disabled]="readOnly() || entry.undecryptable || busyId() !== null"
-              [attr.aria-label]="'moreOptionsLabelNoPlaceholder' | i18n"
-              [bitMenuTriggerFor]="rowMenu"
-            >
-              <bit-icon name="bwi-ellipsis-v" aria-hidden="true"></bit-icon>
-            </button>
-            <bit-menu #rowMenu>
-              @if (canReorder() && !entry.undecryptable) {
-                <button
-                  type="button"
-                  bitMenuItem
-                  [disabled]="isFirst(entry, group.entries)"
-                  (click)="
-                    moveEntry(entry, group.entries.indexOf(entry) - 1, group.entries, orderList)
-                  "
-                >
-                  {{ "authenticatorMoveUp" | i18n }}
-                </button>
-                <button
-                  type="button"
-                  bitMenuItem
-                  [disabled]="isLast(entry, group.entries)"
-                  (click)="
-                    moveEntry(entry, group.entries.indexOf(entry) + 1, group.entries, orderList)
-                  "
-                >
-                  {{ "authenticatorMoveDown" | i18n }}
-                </button>
-                <button
-                  type="button"
-                  bitMenuItem
-                  [disabled]="isFirst(entry, group.entries)"
-                  (click)="moveEntry(entry, 0, group.entries, orderList)"
-                >
-                  {{ "authenticatorMoveTop" | i18n }}
-                </button>
-              }
-              <button type="button" bitMenuItem (click)="edit(entry)">
-                {{ "edit" | i18n }}
-              </button>
-            </bit-menu>
-          </div>
-        </li>
+  <div cdkDropListGroup>
+    @for (section of sections(); track section.id) {
+      @if (section.title) {
+        <div data-zh-group>
+          <button
+            type="button"
+            data-zh-group-toggle
+            [attr.aria-expanded]="!section.collapsed"
+            (click)="ui.toggleCollapsed(section.id)"
+          >
+            <bit-icon
+              [name]="section.collapsed ? 'bwi-angle-right' : 'bwi-angle-down'"
+              aria-hidden="true"
+            ></bit-icon>
+            <span data-zh-group-name>{{ section.title }}</span>
+            <span data-zh-group-count>{{ section.entries.length }}</span>
+          </button>
+        </div>
       }
-    </ul>
-  }
+      @if (!section.collapsed) {
+        <ul
+          #orderList
+          data-zh-auth-list
+          class="tw-m-0 tw-list-none tw-p-0"
+          cdkDropList
+          [id]="groupListId(section.id)"
+          [attr.data-empty]="section.entries.length === 0 ? '' : null"
+          [cdkDropListAutoScrollDisabled]="false"
+          [cdkDropListDisabled]="!canDrag()"
+          (cdkDropListDropped)="drop($event)"
+        >
+          @if (section.entries.length === 0) {
+            <li data-zh-group-empty>{{ "authenticatorGroupDrop" | i18n }}</li>
+          }
+          @for (entry of section.entries; track entry.id) {
+            <li
+              data-authenticator-row
+              class="tw-bg-transparent"
+              cdkDrag
+              cdkDragLockAxis="y"
+              [cdkDragStartDelay]="dragHoldMs"
+              [attr.data-entry-id]="entry.id"
+              [cdkDragDisabled]="!canDrag() || entry.undecryptable"
+              [cdkDragData]="entry"
+              (keydown)="onRowKey($event, entry, section.entries, orderList)"
+            >
+              <div data-zh-auth-row class="tw-flex tw-items-start tw-gap-1">
+                @if (selecting()) {
+                  <input
+                    data-zh-select
+                    type="checkbox"
+                    [checked]="isSelected(entry.id)"
+                    tabindex="-1"
+                    [attr.aria-label]="rowTitle(entry)"
+                    (change)="toggleSelected(entry)"
+                  />
+                }
+                <button
+                  type="button"
+                  class="tw-flex tw-min-w-0 tw-flex-1 tw-items-start tw-gap-2 tw-border-0 tw-bg-transparent tw-p-0 tw-text-left"
+                  [attr.aria-label]="'authenticatorCopyAction' | i18n"
+                  [attr.aria-keyshortcuts]="'Alt+ArrowUp Alt+ArrowDown'"
+                  (click)="selecting() ? toggleSelected(entry) : copy(entry)"
+                >
+                  <span class="tw-min-w-0 tw-flex-1">
+                    <span
+                      data-zh-auth-title
+                      class="tw-text-sm tw-font-medium tw-leading-5 tw-text-main"
+                    >
+                      {{ rowTitle(entry) }}
+                    </span>
+                    @if (rowNotes(entry); as notes) {
+                      <span data-zh-auth-notes class="tw-text-xs tw-leading-4 tw-text-muted">{{
+                        notes
+                      }}</span>
+                    }
+                    @if (aliases()[entry.id]; as alias) {
+                      <span data-zh-auth-notes class="tw-text-xs tw-leading-4 tw-text-muted">{{
+                        alias
+                      }}</span>
+                    }
+                    @if (entry.undecryptable) {
+                      <span data-zh-auth-notes class="tw-text-xs tw-text-danger">{{
+                        "authenticatorUndecryptable" | i18n
+                      }}</span>
+                    }
+                  </span>
+                  @if (!entry.undecryptable) {
+                    <span class="tw-flex tw-shrink-0 tw-flex-col tw-items-end">
+                      <app-authenticator-code
+                        [entry]="entry"
+                        (codeChange)="rememberCode(entry.id, $event)"
+                      />
+                    </span>
+                  }
+                </button>
+                <button
+                  type="button"
+                  data-zh-auth-menu
+                  class="tw-shrink-0 tw-border-0 tw-bg-transparent tw-p-1 tw-text-sm tw-leading-none tw-text-muted"
+                  [disabled]="readOnly() || entry.undecryptable || busyId() !== null"
+                  [attr.aria-label]="'moreOptionsLabelNoPlaceholder' | i18n"
+                  [bitMenuTriggerFor]="rowMenu"
+                >
+                  <bit-icon name="bwi-ellipsis-v" aria-hidden="true"></bit-icon>
+                </button>
+                <bit-menu #rowMenu>
+                  @if (canReorder() && !entry.undecryptable) {
+                    <button
+                      type="button"
+                      bitMenuItem
+                      [disabled]="isFirst(entry, section.entries)"
+                      (click)="
+                        moveEntry(
+                          entry,
+                          section.entries.indexOf(entry) - 1,
+                          section.entries,
+                          orderList
+                        )
+                      "
+                    >
+                      {{ "authenticatorMoveUp" | i18n }}
+                    </button>
+                    <button
+                      type="button"
+                      bitMenuItem
+                      [disabled]="isLast(entry, section.entries)"
+                      (click)="
+                        moveEntry(
+                          entry,
+                          section.entries.indexOf(entry) + 1,
+                          section.entries,
+                          orderList
+                        )
+                      "
+                    >
+                      {{ "authenticatorMoveDown" | i18n }}
+                    </button>
+                    <button
+                      type="button"
+                      bitMenuItem
+                      [disabled]="isFirst(entry, section.entries)"
+                      (click)="moveEntry(entry, 0, section.entries, orderList)"
+                    >
+                      {{ "authenticatorMoveTop" | i18n }}
+                    </button>
+                  }
+                  @for (group of namedGroups(); track group.id) {
+                    <button type="button" bitMenuItem (click)="assignGroup(entry, group.id)">
+                      {{ "authenticatorMoveToGroup" | i18n: group.name }}
+                    </button>
+                  }
+                  @if (entryGroupId(entry)) {
+                    <button type="button" bitMenuItem (click)="assignGroup(entry, null)">
+                      {{ "authenticatorMoveToUngrouped" | i18n }}
+                    </button>
+                  }
+                  <button type="button" bitMenuItem (click)="edit(entry)">
+                    {{ "edit" | i18n }}
+                  </button>
+                </bit-menu>
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    }
+  </div>
 </popup-page>

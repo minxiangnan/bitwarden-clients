@@ -16,21 +16,9 @@
       {{ "authenticatorArrange" | i18n }}
     </h2>
     <p class="tw-mb-2 tw-text-sm tw-text-muted">{{ "authenticatorArrangeHelp" | i18n }}</p>
-    <div class="tw-flex tw-flex-col tw-gap-2">
-      <label class="tw-text-sm">
-        <span class="tw-mb-1 tw-block">{{ "authenticatorGroup" | i18n }}</span>
-        <select
-          bitInput
-          class="tw-w-full"
-          [value]="ui.group()"
-          (change)="ui.setGroup($any($event.target).value)"
-        >
-          <option value="none">{{ "authenticatorGroupNone" | i18n }}</option>
-          <option value="issuer">{{ "authenticatorGroupIssuer" | i18n }}</option>
-          <option value="tag">{{ "authenticatorGroupTag" | i18n }}</option>
-        </select>
-      </label>
-    </div>
+    <button type="button" bitButton buttonType="secondary" size="small" (click)="openGroups()">
+      {{ "authenticatorGroups" | i18n }}
+    </button>
   </section>
 
   <section class="tw-mb-5">

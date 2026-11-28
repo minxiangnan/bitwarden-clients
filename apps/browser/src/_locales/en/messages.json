@@ -9822,5 +9822,83 @@
   },
   "destructiveDraftBody": {
     "message": "The captured draft for this page will be cleared and cannot be restored."
+  },
+  "authenticatorGroups": {
+    "message": "Groups"
+  },
+  "authenticatorUngrouped": {
+    "message": "Ungrouped"
+  },
+  "authenticatorGroupNew": {
+    "message": "New group"
+  },
+  "authenticatorGroupCreate": {
+    "message": "Create"
+  },
+  "authenticatorGroupRename": {
+    "message": "Rename"
+  },
+  "authenticatorGroupDelete": {
+    "message": "Delete group"
+  },
+  "authenticatorGroupDeleteContinue": {
+    "message": "Continue"
+  },
+  "authenticatorGroupDeleteBody": {
+    "message": "Codes in this group move to Ungrouped. They are not deleted."
+  },
+  "authenticatorGroupDeleteAgain": {
+    "message": "Delete “$NAME$” for sure? The codes stay in Ungrouped.",
+    "placeholders": {
+      "name": {
+        "content": "$1",
+        "example": "Work"
+      }
+    }
+  },
+  "authenticatorGroupDeleteAccept": {
+    "message": "Delete group"
+  },
+  "authenticatorGroupEmpty": {
+    "message": "No groups yet. Create one, then drag codes into it."
+  },
+  "authenticatorGroupReorderHint": {
+    "message": "Press and drag a row to reorder groups."
+  },
+  "authenticatorGroupNameInvalid": {
+    "message": "The name cannot be empty or the same as another group."
+  },
+  "authenticatorGroupDrop": {
+    "message": "Drop here"
+  },
+  "authenticatorMoveToGroup": {
+    "message": "Move to $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1",
+        "example": "Work"
+      }
+    }
+  },
+  "authenticatorMoveToUngrouped": {
+    "message": "Move to Ungrouped"
+  },
+  "authenticatorSelect": {
+    "message": "Select"
+  },
+  "authenticatorSelectDone": {
+    "message": "Done"
+  },
+  "authenticatorMoveSelected": {
+    "message": "Move"
+  },
+  "authenticatorSelectedCount": {
+    "message": "$COUNT$ selected",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "3"
+      }
+    }
   }
 }

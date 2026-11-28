@@ -508,6 +508,42 @@ describe("AuthenticatorService", () => {
     expect(stored).toContain('"custom.flag":true');
     expect(stored.slice(0, stored.indexOf("[[bwmeta:1]]"))).not.toContain("bwmeta");
   });
+
+  it("assigns a standalone entry to a group without dropping order or unknown keys", async () => {
+    const notes = `desk\n[[bwmeta:1]]${JSON.stringify({
+      "zh.totp.order": "1500",
+      "custom.flag": true,
+    })}`;
+    const catalog = `[[bwmeta:1]]${JSON.stringify({
+      "zh.totp.catalog": "groups",
+      groups: [{ id: "work", name: "工作", order: "1000" }],
+      "zh.extra": 1,
+    })}`;
+    api.list.mockResolvedValue([
+      storedEntry({
+        id: "cat",
+        name: "分组目录",
+        secret: "ZHGROUPCATALOG",
+        notes: catalog,
+        sortOrder: 0,
+      }),
+      storedEntry({ id: "1", name: "Ada", secret: "BEASECRETSECRET", notes, sortOrder: 2 }),
+    ]);
+    api.update.mockResolvedValue({ id: "1" } as never);
+    const service = createService();
+
+    await service.refresh(userId);
+    const view = service["stateSubject"].value.entries.find((entry) => entry.id === "1");
+    expect(view?.notes).toBe("desk");
+    await service.setEntryGroup(view as never, "work");
+
+    const stored = String(api.update.mock.calls[0][1].notes).replace(/^enc:/, "");
+    expect(stored.startsWith("desk\n[[bwmeta:1]]")).toBe(true);
+    expect(stored).toContain('"zh.totp.group":"work"');
+    expect(stored).toContain('"zh.totp.order":"1500"');
+    expect(stored).toContain('"custom.flag":true');
+    expect(service["stateSubject"].value.entries.some((entry) => entry.id === "cat")).toBe(true);
+  });
 });
 
 function storedEntry(partial: {
