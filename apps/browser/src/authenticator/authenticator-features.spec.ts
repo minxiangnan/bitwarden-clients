@@ -3,6 +3,7 @@ import { buildAuthenticatorExport } from "./authenticator-export";
 import { decodeMigrationPayload, parseAuthenticatorImport } from "./authenticator-import";
 import { bestAuthenticatorForUrl, entryMatchesHost } from "./authenticator-match";
 import {
+  defaultAuthenticatorMeta,
   joinAuthenticatorNotes,
   kindFromStored,
   splitAuthenticatorNotes,
@@ -110,7 +111,86 @@ describe("authenticator notes metadata", () => {
     const split = splitAuthenticatorNotes(totpFive);
     expect(kindFromStored(split.meta, split.hasTrailer, 5)).toBe("totp");
   });
+
+  it("keeps zh.totp.order and unknown trailer keys out of the notes text", () => {
+    const stored = [
+      "desk",
+      `[[bwmeta:1]]${JSON.stringify({
+        kind: "hotp",
+        host: "GitHub.com",
+        "zh.totp.order": "2000",
+        "custom.flag": true,
+        "zh.extra": { n: 1 },
+      })}`,
+    ].join("\n");
+    const split = splitAuthenticatorNotes(stored);
+
+    expect(split.text).toBe("desk");
+    expect(split.text).not.toContain("bwmeta");
+    expect(split.meta.kind).toBe("hotp");
+    expect(split.meta.host).toBe("github.com");
+    expect(split.extras).toEqual({
+      "zh.totp.order": "2000",
+      "custom.flag": true,
+      "zh.extra": { n: 1 },
+    });
+
+    const edited = joinAuthenticatorNotes("备用机", split.meta, 6, split.extras);
+    const again = splitAuthenticatorNotes(edited);
+
+    expect(again.text).toBe("备用机");
+    expect(again.text).not.toContain("bwmeta");
+    expect(again.extras).toEqual(split.extras);
+    expect(again.meta).toEqual(split.meta);
+    expect(androidTrailerOrder(edited)).toBe(2000);
+  });
+
+  it("writes an order-only trailer Android's parser reads back", () => {
+    const notes = joinAuthenticatorNotes("", defaultAuthenticatorMeta(), 6, {
+      "zh.totp.order": "1500",
+      "custom.flag": false,
+    });
+
+    expect(notes).toBe('[[bwmeta:1]]{"zh.totp.order":"1500","custom.flag":false}');
+    expect(splitAuthenticatorNotes(notes).text).toBe("");
+    expect(androidTrailerOrder(notes)).toBe(1500);
+    expect(androidTrailerOrder('desk\n[[bwmeta:1]]{"zh.totp.order":"1250.5"}')).toBe(1250.5);
+    expect(androidTrailerOrder("desk")).toBeNull();
+    expect(androidTrailerOrder('[[bwmeta:1]]{"zh.totp.order":"nope"}')).toBeNull();
+  });
 });
+
+/**
+ * Android's notes parser (AuthenticatorNotes.kt + TotpOrder.kt in
+ * minxiangnan/bitwarden-android): split on `[[bwmeta:1]]`, require a JSON
+ * object, read the primitive at `zh.totp.order`, then `toDoubleOrNull`.
+ */
+function androidTrailerOrder(notes: string): number | null {
+  const sentinel = "[[bwmeta:1]]";
+  const index = notes.indexOf(sentinel);
+  if (index < 0) {
+    return null;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(notes.slice(index + sentinel.length));
+  } catch {
+    return null;
+  }
+  if (parsed == null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return null;
+  }
+  const raw = (parsed as Record<string, unknown>)["zh.totp.order"];
+  if (typeof raw !== "string" && typeof raw !== "number") {
+    return null;
+  }
+  const text = String(raw).trim();
+  if (!text) {
+    return null;
+  }
+  const value = Number(text);
+  return Number.isFinite(value) ? value : null;
+}
 
 describe("authenticator import and export", () => {
   it("reads otpauth lines, Aegis, 2FAS, Bitwarden JSON, and CSV", () => {

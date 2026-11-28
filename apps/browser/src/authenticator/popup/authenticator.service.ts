@@ -40,8 +40,11 @@ import { EncString, EncryptService, SymmetricCryptoKey } from "@bitwarden/legacy
 import { buildAuthenticatorExport } from "../authenticator-export";
 import {
   AuthenticatorKind,
+  AuthenticatorNotesExtras,
   joinAuthenticatorNotes,
   kindFromStored,
+  notesExtrasWithOrder,
+  orderFromNotesExtras,
   splitAuthenticatorNotes,
 } from "../authenticator-meta";
 import { compareAuthenticatorEntries, parseOtpAuthUri } from "../authenticator-otpauth";
@@ -76,6 +79,8 @@ export type AuthenticatorDraft = {
   tags?: string[];
   counter?: number;
   deletedAt?: string | null;
+  /** Preserved trailer. Omit it to keep the trailer already stored on this entry. */
+  notesExtras?: AuthenticatorNotesExtras;
 };
 
 export type VaultTotpImport = {
@@ -95,10 +100,10 @@ type AuthenticatorState = {
 
 const EMPTY_STATE: AuthenticatorState = { status: "loading", entries: [] };
 
-/** The row has no login cipher, so `zh.totp.order` has nowhere to sync. */
+/** The row has neither a login cipher nor an authenticator entry to store `zh.totp.order`. */
 export class TotpOrderCipherMissingError extends Error {
   constructor() {
-    super("This authenticator entry has no login cipher to store zh.totp.order.");
+    super("This authenticator entry has nowhere to store zh.totp.order.");
   }
 }
 
@@ -386,35 +391,53 @@ export class AuthenticatorService {
     const userId = await this.activeUserId();
     const orderBySecret = new Map<string, number>();
     const secretsWithCipher = new Set<string>();
-    if (userId == null) {
-      return { orderBySecret, secretsWithCipher };
+    if (userId != null) {
+      const ciphers = await this.cipherService.getAllDecrypted(userId);
+      for (const cipher of ciphers) {
+        if (cipher.deletedDate != null) {
+          continue;
+        }
+        const draft = draftFromCipher(cipher);
+        if (draft == null) {
+          continue;
+        }
+        secretsWithCipher.add(draft.secret);
+        const order = readTotpOrder(cipher.fields);
+        if (order == null) {
+          continue;
+        }
+        const current = orderBySecret.get(draft.secret);
+        if (current == null || order < current) {
+          orderBySecret.set(draft.secret, order);
+        }
+      }
     }
-    const ciphers = await this.cipherService.getAllDecrypted(userId);
-    for (const cipher of ciphers) {
-      if (cipher.deletedDate != null) {
+    // An order already stored on the authenticator entry wins, matching Android.
+    const fromEntry = new Map<string, number>();
+    for (const entry of this.stateSubject.value.entries) {
+      if (entry.undecryptable) {
         continue;
       }
-      const draft = draftFromCipher(cipher);
-      if (draft == null) {
-        continue;
-      }
-      secretsWithCipher.add(draft.secret);
-      const order = readTotpOrder(cipher.fields);
+      const order = orderFromNotesExtras(entry.notesExtras);
       if (order == null) {
         continue;
       }
-      const current = orderBySecret.get(draft.secret);
+      const key = secretKey(entry.secret);
+      const current = fromEntry.get(key);
       if (current == null || order < current) {
-        orderBySecret.set(draft.secret, order);
+        fromEntry.set(key, order);
       }
+    }
+    for (const [key, order] of fromEntry) {
+      orderBySecret.set(key, order);
     }
     return { orderBySecret, secretsWithCipher };
   }
 
   /**
-   * Writes `zh.totp.order` onto each matching login cipher. A secret that
-   * already has the same value is left untouched. A secret with no cipher
-   * fails the whole call.
+   * Writes `zh.totp.order` for each secret. A matching login cipher gets the
+   * hidden field. A standalone authenticator entry gets the same number as
+   * sortOrder and inside its notes trailer. A secret with neither fails the call.
    */
   async writeTotpOrders(writes: readonly TotpOrderWrite[]): Promise<void> {
     if (writes.length === 0) {
@@ -442,6 +465,24 @@ export class AuthenticatorService {
       const fresh = await this.cipherService.decrypt(stored, userId);
       fresh.fields = replaceTotpOrderField(fresh.fields, order);
       await this.cipherService.updateWithServer(fresh, userId);
+    }
+    const entries = [...this.stateSubject.value.entries];
+    for (const entry of entries) {
+      if (entry.undecryptable) {
+        continue;
+      }
+      const key = secretKey(entry.secret);
+      const order = wanted.get(key);
+      if (order == null) {
+        continue;
+      }
+      missing.delete(key);
+      const extras = notesExtrasWithOrder(entry.notesExtras, order);
+      const sameOrder = sameTotpOrder(orderFromNotesExtras(entry.notesExtras), order);
+      if (sameOrder && entry.sortOrder === order) {
+        continue;
+      }
+      await this.save({ ...draftFromView(entry), notesExtras: extras }, entry.id, order);
     }
     if (missing.size > 0) {
       throw new TotpOrderCipherMissingError();
@@ -558,6 +599,12 @@ export class AuthenticatorService {
     if (issuer) {
       request.issuer = await this.encrypt(issuer, key);
     }
+    const storedExtras =
+      draft.notesExtras !== undefined
+        ? draft.notesExtras
+        : id
+          ? this.stateSubject.value.entries.find((entry) => entry.id === id)?.notesExtras
+          : undefined;
     const notes = joinAuthenticatorNotes(
       draft.notes.trim(),
       {
@@ -568,6 +615,7 @@ export class AuthenticatorService {
         deletedAt: draft.deletedAt ?? null,
       },
       draft.digits,
+      storedExtras,
     );
     if (notes) {
       request.notes = await this.encrypt(notes, key);
@@ -651,6 +699,7 @@ export class AuthenticatorService {
       digits,
       period: entry.period || DEFAULT_AUTHENTICATOR_PERIOD,
       notes: split.text,
+      notesExtras: split.extras,
       favorite: entry.favorite,
       sortOrder: entry.sortOrder,
       revisionDate: entry.revisionDate,
@@ -767,6 +816,7 @@ export function draftFromView(entry: AuthenticatorEntryView): AuthenticatorDraft
     tags: entry.tags ?? [],
     counter: entry.counter ?? 0,
     deletedAt: entry.deletedAt ?? null,
+    notesExtras: entry.notesExtras,
   };
 }
 

@@ -1,3 +1,9 @@
+import {
+  formatTotpOrder,
+  parseTotpOrder,
+  TOTP_ORDER_FIELD,
+} from "@bitwarden/common/vault/utils/totp-order-field";
+
 export const AuthenticatorKinds = Object.freeze({
   Totp: "totp",
   Hotp: "hotp",
@@ -17,6 +23,11 @@ export type AuthenticatorMeta = {
 };
 
 const SENTINEL = "[[bwmeta:1]]";
+
+/** Form fields. Anything else in the trailer, including zh.totp.order, is preserved. */
+const KNOWN_META_KEYS = new Set(["kind", "host", "tags", "counter", "deletedAt"]);
+
+export type AuthenticatorNotesExtras = Record<string, unknown>;
 
 export function defaultAuthenticatorMeta(): AuthenticatorMeta {
   return { kind: AuthenticatorKinds.Totp, host: "", tags: [], counter: 0, deletedAt: null };
@@ -56,17 +67,23 @@ export function splitAuthenticatorNotes(notes: string): {
   text: string;
   meta: AuthenticatorMeta;
   hasTrailer: boolean;
+  /** Trailer keys the notes field does not edit. Never render these in the notes UI. */
+  extras: AuthenticatorNotesExtras;
 } {
+  const empty = { text: notes, meta: defaultAuthenticatorMeta(), hasTrailer: false, extras: {} };
   const index = notes.indexOf(SENTINEL);
   if (index < 0) {
-    return { text: notes, meta: defaultAuthenticatorMeta(), hasTrailer: false };
+    return empty;
   }
   const text = notes.slice(0, index).trim();
   try {
     const parsed = JSON.parse(notes.slice(index + SENTINEL.length)) as unknown;
-    return { text, meta: sanitizeMeta(parsed), hasTrailer: true };
+    if (parsed == null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return empty;
+    }
+    return { text, meta: sanitizeMeta(parsed), hasTrailer: true, extras: extrasFrom(parsed) };
   } catch {
-    return { text: notes, meta: defaultAuthenticatorMeta(), hasTrailer: false };
+    return empty;
   }
 }
 
@@ -74,13 +91,37 @@ export function joinAuthenticatorNotes(
   text: string,
   meta: AuthenticatorMeta,
   digits: number,
+  extras?: AuthenticatorNotesExtras,
 ): string {
   const body = text.trim();
-  if (!shouldPersistMeta(meta, digits)) {
+  const compact = { ...compactMeta(meta), ...extrasFrom(extras) };
+  if (Object.keys(compact).length === 0 && !shouldPersistMeta(meta, digits)) {
     return body;
   }
-  const trailer = `${SENTINEL}${JSON.stringify(compactMeta(meta))}`;
+  const trailer = `${SENTINEL}${JSON.stringify(compact)}`;
   return body ? `${body}\n${trailer}` : trailer;
+}
+
+/** Decimal order stored in the notes trailer, the value Android sorts by. */
+export function orderFromNotesExtras(
+  extras: AuthenticatorNotesExtras | null | undefined,
+): number | null {
+  const raw = extras?.[TOTP_ORDER_FIELD];
+  if (typeof raw === "number" && Number.isFinite(raw)) {
+    return raw;
+  }
+  if (typeof raw === "string") {
+    return parseTotpOrder(raw);
+  }
+  return null;
+}
+
+/** Copies preserved trailer keys and sets zh.totp.order to the shared decimal form. */
+export function notesExtrasWithOrder(
+  extras: AuthenticatorNotesExtras | null | undefined,
+  order: number,
+): AuthenticatorNotesExtras {
+  return { ...extrasFrom(extras), [TOTP_ORDER_FIELD]: formatTotpOrder(order) };
 }
 
 /** Digits === 5 with no trailer is the Steam entry this form used to save. */
@@ -93,6 +134,34 @@ export function kindFromStored(
     return AuthenticatorKinds.Steam;
   }
   return meta.kind;
+}
+
+function extrasFrom(value: unknown): AuthenticatorNotesExtras {
+  if (value == null || typeof value !== "object" || Array.isArray(value)) {
+    return {};
+  }
+  const extras: AuthenticatorNotesExtras = {};
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (KNOWN_META_KEYS.has(key) || key === "__proto__" || key === "constructor") {
+      continue;
+    }
+    const safe = jsonClone(raw);
+    if (safe !== undefined) {
+      extras[key] = safe;
+    }
+  }
+  return extras;
+}
+
+function jsonClone(value: unknown): unknown | undefined {
+  if (value === undefined || typeof value === "function" || typeof value === "symbol") {
+    return undefined;
+  }
+  try {
+    return JSON.parse(JSON.stringify(value)) as unknown;
+  } catch {
+    return undefined;
+  }
 }
 
 function compactMeta(meta: AuthenticatorMeta): Record<string, unknown> {

@@ -19,6 +19,7 @@ import { AuthenticatorApiService } from "./authenticator-api.service";
 import {
   AuthenticatorService,
   draftFromCipher,
+  draftFromView,
   TotpOrderCipherMissingError,
 } from "./authenticator.service";
 
@@ -409,7 +410,7 @@ describe("AuthenticatorService", () => {
     expect(cipherService.updateWithServer).not.toHaveBeenCalled();
   });
 
-  it("reads the hidden order and fails when the secret has no cipher", async () => {
+  it("reads the hidden order and fails when nothing can store it", async () => {
     const service = createService();
     cipherService.getAllDecrypted.mockResolvedValue([
       {
@@ -428,4 +429,131 @@ describe("AuthenticatorService", () => {
       service.writeTotpOrders([{ secret: "BEASECRETSECRET", order: 1000 }]),
     ).rejects.toBeInstanceOf(TotpOrderCipherMissingError);
   });
+
+  it("reads a standalone trailer ahead of the login cipher", async () => {
+    const notes = `desk\n[[bwmeta:1]]${JSON.stringify({
+      "zh.totp.order": "2000",
+      "custom.flag": true,
+    })}`;
+    api.list.mockResolvedValue([
+      storedEntry({ id: "1", name: "Ada", secret: "WQIQ25BRKZYCJVYP", notes, sortOrder: 4 }),
+    ]);
+    cipherService.getAllDecrypted.mockResolvedValue([
+      {
+        id: "c1",
+        name: "Mail",
+        login: { totp: "WQIQ25BRKZYCJVYP" },
+        fields: [{ type: FieldType.Hidden, name: TOTP_ORDER_FIELD, value: "1000" }],
+      },
+    ] as never);
+    const service = createService();
+
+    await service.refresh(userId);
+
+    expect(service["stateSubject"].value.entries[0].notes).toBe("desk");
+    expect(service["stateSubject"].value.entries[0].notes).not.toContain("bwmeta");
+    await expect(service.totpOrderIndex()).resolves.toEqual({
+      orderBySecret: new Map([["WQIQ25BRKZYCJVYP", 2000]]),
+      secretsWithCipher: new Set(["WQIQ25BRKZYCJVYP"]),
+    });
+  });
+
+  it("persists a standalone reorder on sortOrder and the notes trailer", async () => {
+    const notes = `desk\n[[bwmeta:1]]${JSON.stringify({
+      "zh.totp.order": "1000",
+      "custom.flag": true,
+    })}`;
+    api.list.mockResolvedValue([
+      storedEntry({ id: "1", name: "Ada", secret: "BEASECRETSECRET", notes, sortOrder: 1 }),
+    ]);
+    api.update.mockResolvedValue({ id: "1" } as never);
+    cipherService.getAllDecrypted.mockResolvedValue([] as never);
+    const service = createService();
+
+    await service.refresh(userId);
+    await service.writeTotpOrders([{ secret: "bea secret secret", order: 1500 }]);
+
+    expect(cipherService.updateWithServer).not.toHaveBeenCalled();
+    expect(api.update).toHaveBeenCalledWith("1", expect.objectContaining({ sortOrder: 1500 }));
+    const stored = String(api.update.mock.calls[0][1].notes).replace(/^enc:/, "");
+    expect(stored.startsWith("desk\n[[bwmeta:1]]")).toBe(true);
+    expect(androidTrailerOrder(stored)).toBe(1500);
+    expect(stored).toContain('"custom.flag":true');
+  });
+
+  it("keeps the trailer when standalone notes are edited and hides it from the field", async () => {
+    const notes = `desk\n[[bwmeta:1]]${JSON.stringify({
+      "zh.totp.order": "2000",
+      "custom.flag": true,
+    })}`;
+    api.list.mockResolvedValue([
+      storedEntry({ id: "1", name: "Ada", secret: "BEASECRETSECRET", notes, sortOrder: 2 }),
+    ]);
+    api.update.mockResolvedValue({ id: "1" } as never);
+    const service = createService();
+
+    await service.refresh(userId);
+    const view = service["stateSubject"].value.entries[0];
+    expect(view.notes).toBe("desk");
+    expect(view.notes).not.toContain("[[bwmeta:1]]");
+
+    await service.save(
+      { ...draftFromView(view), notes: "备用机", notesExtras: undefined },
+      view.id,
+    );
+
+    const stored = String(api.update.mock.calls[0][1].notes).replace(/^enc:/, "");
+    expect(stored.startsWith("备用机\n[[bwmeta:1]]")).toBe(true);
+    expect(androidTrailerOrder(stored)).toBe(2000);
+    expect(stored).toContain('"custom.flag":true');
+    expect(stored.slice(0, stored.indexOf("[[bwmeta:1]]"))).not.toContain("bwmeta");
+  });
 });
+
+function storedEntry(partial: {
+  id: string;
+  name: string;
+  secret: string;
+  notes: string | null;
+  sortOrder: number;
+}) {
+  return {
+    id: partial.id,
+    name: `enc:${partial.name}`,
+    issuer: null,
+    secret: `enc:${partial.secret}`,
+    notes: partial.notes == null ? null : `enc:${partial.notes}`,
+    algorithm: "SHA1",
+    digits: 6,
+    period: 30,
+    favorite: false,
+    sortOrder: partial.sortOrder,
+    revisionDate: "rev-1",
+    creationDate: "",
+    object: "authenticatorEntry",
+  } as never;
+}
+
+/** Same rules as AuthenticatorNotes.kt and TotpOrder.parseTotpOrder on Android. */
+function androidTrailerOrder(notes: string): number | null {
+  const sentinel = "[[bwmeta:1]]";
+  const index = notes.indexOf(sentinel);
+  if (index < 0) {
+    return null;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(notes.slice(index + sentinel.length));
+  } catch {
+    return null;
+  }
+  if (parsed == null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return null;
+  }
+  const raw = (parsed as Record<string, unknown>)["zh.totp.order"];
+  if (typeof raw !== "string" && typeof raw !== "number") {
+    return null;
+  }
+  const value = Number(String(raw).trim());
+  return Number.isFinite(value) ? value : null;
+}

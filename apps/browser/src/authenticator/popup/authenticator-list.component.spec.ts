@@ -234,6 +234,21 @@ describe("AuthenticatorListComponent", () => {
     ]);
 
     authenticator.writeTotpOrders.mockClear();
+    fixture.componentInstance["orderIndex"].set({
+      orderBySecret: new Map([
+        ["WQIQ25BRKZYCJVYP", 1000],
+        ["BEASECRETSECRET", 2000],
+      ]),
+      secretsWithCipher: new Set(),
+    });
+
+    await fixture.componentInstance["moveEntry"](bea, 0, [ada, bea]);
+
+    expect(authenticator.writeTotpOrders).toHaveBeenCalledWith([
+      { secret: "BEASECRETSECRET", order: 0 },
+    ]);
+
+    authenticator.writeTotpOrders.mockClear();
     fixture.componentInstance["query"].set("ada");
 
     expect(fixture.componentInstance["canDrag"]()).toBe(false);
