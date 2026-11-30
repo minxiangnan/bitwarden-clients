@@ -8,6 +8,7 @@ import {
   isAccountIdFieldBeforePassword,
   isNearestVisibleTextFieldBeforePassword,
   isStandaloneLoginIdentifier,
+  isLoneLoginIdentifier,
   isAmbiguousFieldNonLogin,
   KeywordMatchMode,
 } from "../utils/qualification";
@@ -219,7 +220,8 @@ export class InlineMenuFieldQualificationService implements InlineMenuFieldQuali
       this.isUsernameField(field) ||
       isNearestVisibleTextFieldBeforePassword(field, pageDetails) ||
       isAccountIdFieldBeforePassword(field, pageDetails) ||
-      isStandaloneLoginIdentifier(field, pageDetails);
+      isStandaloneLoginIdentifier(field, pageDetails) ||
+      isLoneLoginIdentifier(field, pageDetails);
     if (!isUsernameField) {
       return false;
     }

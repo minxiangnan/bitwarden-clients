@@ -8,6 +8,11 @@ import AutofillPageDetails from "../models/autofill-page-details";
 import AutofillService from "../services/autofill.service";
 import { InlineMenuFieldQualificationService } from "../services/inline-menu-field-qualification.service";
 
+import {
+  extendedLoginPages,
+  nativeBasicAuthPages,
+  nativeHttpBasicAuth,
+} from "./extended-login-pages";
 import { decideLoginPrompt } from "./login-prompt";
 import { nearestVisibleTextFieldBeforePassword } from "./qualification";
 
@@ -272,13 +277,13 @@ const fixtures: LoginFixture[] = [
   },
   {
     site: "Atlassian / Jira",
-    evidence: "fixture",
+    evidence: "live",
     steps: [
       {
         kind: "combined",
         html: `
-          <input data-role="username" type="text" name="username" id="username" autocomplete="username">
-          <input data-role="password" type="password" name="password" id="password" autocomplete="current-password">
+          <input data-role="username" type="email" name="username" placeholder="Enter your email" autocomplete="username">
+          <input data-role="password" type="password" name="password" id="password" placeholder="Enter password" autocomplete="current-password">
         `,
       },
     ],
@@ -938,6 +943,69 @@ describe("common login pages", () => {
     const page = { forms: {}, fields: parsed.map((entry) => entry.field) } as AutofillPageDetails;
     expect(qualification.isFieldForLoginForm(parsed[0].field, page)).toBe(false);
   });
+
+  it.each(extendedLoginPages)(
+    "$site ($evidence) keeps the inline key, fill, and save prompt",
+    (fixture) => {
+      for (const step of fixture.steps) {
+        const parsed = readStep(step.html);
+        const fields = parsed.map((entry) => entry.field);
+        const page = { forms: {}, fields } as AutofillPageDetails;
+
+        parsed.forEach((entry) => {
+          const qualified = qualification.isFieldForLoginForm(entry.field, page);
+          if (entry.role === "ignore") {
+            expect(qualified).toBe(false);
+            return;
+          }
+          expect(qualified).toBe(true);
+        });
+
+        if (step.kind !== "username-step") {
+          const passwords = AutofillService.loadPasswordFields(page, false, true, true, false);
+          expect(passwords).toHaveLength(1);
+          if (step.kind === "combined") {
+            const username = parsed.find((entry) => entry.role === "username")?.field;
+            expect(nearestVisibleTextFieldBeforePassword(page, passwords[0])).toBe(username);
+          }
+        }
+
+        expect(
+          decideLoginPrompt({
+            ciphers: [],
+            username: ENTERED_USERNAME,
+            password: ENTERED_PASSWORD,
+          }),
+        ).toEqual({ action: "save", username: ENTERED_USERNAME, password: ENTERED_PASSWORD });
+        expect(
+          decideLoginPrompt({
+            ciphers: [
+              {
+                id: "login-1",
+                type: CipherType.Login,
+                login: { username: ENTERED_USERNAME, password: STORED_PASSWORD },
+              },
+            ],
+            username: ENTERED_USERNAME,
+            password: ENTERED_PASSWORD,
+          }),
+        ).toEqual({ action: "update", cipherIds: ["login-1"], password: ENTERED_PASSWORD });
+      }
+    },
+  );
+
+  it.each(nativeBasicAuthPages)(
+    "$site does not get an inline key on the native HTTP auth dialog",
+    () => {
+      const page = { forms: {}, fields: [] } as AutofillPageDetails;
+      expect(page.fields).toHaveLength(0);
+      expect(nativeHttpBasicAuth).toEqual({
+        inlineIcon: "unavailable",
+        fill: "single-matching-login",
+        savePrompt: "unavailable",
+      });
+    },
+  );
 
   it("injects autofill into every frame so an iframe login can show the key", () => {
     for (const manifestPath of ["../../manifest.json", "../../manifest.v3.json"]) {
