@@ -109,10 +109,12 @@ import { McpAccessService } from "./mcp-access.service";
         background: transparent;
         border: 0;
         color: var(--zh-primary, #c2552d);
-        display: inline-flex;
+        display: block;
         font-size: 12px;
         line-height: 16px;
         margin-top: 2px;
+        max-width: 100%;
+        overflow-wrap: anywhere;
         padding: 0;
         text-align: left;
       }

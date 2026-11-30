@@ -5,7 +5,7 @@ import { TotpService } from "@bitwarden/common/vault/abstractions/totp.service";
 
 import { AuthenticatorEntryView } from "../authenticator.models";
 
-import { AuthenticatorCodeComponent, codeFace } from "./authenticator-code.component";
+import { AuthenticatorCodeComponent, codeChanged, codeFace } from "./authenticator-code.component";
 
 describe("AuthenticatorCodeComponent", () => {
   const entry = {
@@ -96,5 +96,13 @@ describe("AuthenticatorCodeComponent", () => {
 
     expect(codeFace("123456", 0, "").seconds).toBe(0);
     jest.restoreAllMocks();
+  });
+
+  it("does not treat a countdown tick as a new code", () => {
+    expect(codeChanged("", "123456")).toBe(true);
+    expect(codeChanged("123456", "123456")).toBe(false);
+    expect(codeChanged("123456", "654321")).toBe(true);
+    expect(codeChanged("123456", undefined)).toBe(false);
+    expect(codeChanged("123456", "")).toBe(false);
   });
 });

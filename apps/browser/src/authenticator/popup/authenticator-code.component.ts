@@ -29,6 +29,11 @@ type CodeFace = {
   reset: boolean;
 };
 
+/** True when the parent list should hear a new code. Countdown ticks are not a new code. */
+export function codeChanged(previous: string, next: string | undefined): next is string {
+  return next != null && next !== "" && next !== previous;
+}
+
 /** Remaining time for one TOTP step. A period of 0 is a code with no countdown. */
 export function codeFace(code: string, period: number, nextFormatted: string): CodeFace {
   if (period <= 0) {
@@ -112,10 +117,27 @@ export class AuthenticatorCodeComponent {
         return face;
       };
       const kind = entryKind(entry);
-      if (kind === AuthenticatorKinds.Steam || kind === AuthenticatorKinds.Hotp) {
+      if (kind === AuthenticatorKinds.Hotp) {
+        return from(this.localCode(entry, kind)).pipe(map((face) => mark(face)));
+      }
+      if (kind === AuthenticatorKinds.Steam) {
+        let bucket = -1;
+        let cached = "";
         return timer(0, 1000).pipe(
-          switchMap(() => from(this.localCode(entry, kind))),
-          map((face) => mark(face)),
+          switchMap(() => {
+            const step = Math.floor(Date.now() / 30_000);
+            if (step === bucket) {
+              return of(cached);
+            }
+            return from(steamCode(entry.secret, Date.now())).pipe(
+              map((code) => {
+                cached = code ?? "";
+                bucket = step;
+                return cached;
+              }),
+            );
+          }),
+          map((code) => mark({ ...codeFace(code, 30, ""), formatted: code })),
         );
       }
       return this.totpService.getCode$(toOtpAuthUri(entry)).pipe(
@@ -153,9 +175,11 @@ export class AuthenticatorCodeComponent {
   protected readonly info = toSignal(this.info$);
 
   constructor() {
+    let lastCode = "";
     effect(() => {
       const code = this.info()?.code;
-      if (code) {
+      if (codeChanged(lastCode, code)) {
+        lastCode = code;
         this.codeChange.emit(code);
       }
     });

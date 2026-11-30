@@ -1,5 +1,6 @@
 import {
   adoptAuthenticator,
+  authenticatorRowsKey,
   composeAuthenticatorEntries,
   createLinkedTotp,
   describeLoginTotp,
@@ -201,5 +202,14 @@ describe("authenticator login link", () => {
     );
     expect(ranked.map((item) => item.id).slice(0, 2).sort()).toEqual(["host", "user"]);
     expect(ranked[2].id).toBe("other");
+  });
+
+  it("keeps the same list key when only the object identity changes", () => {
+    const first = entry({ id: "1", loginCipherId: "cipher-1", loginTitle: "GitHub" });
+    const copy = { ...first };
+    expect(authenticatorRowsKey([copy])).toBe(authenticatorRowsKey([first]));
+    expect(authenticatorRowsKey([{ ...first, loginTitle: "GitHub 2" }])).not.toBe(
+      authenticatorRowsKey([first]),
+    );
   });
 });

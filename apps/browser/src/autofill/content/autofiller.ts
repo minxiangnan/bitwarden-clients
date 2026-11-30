@@ -32,7 +32,15 @@ function loadAutofiller() {
 
   function triggerUserFillOnLoad() {
     clearDoFillInterval();
-    doFillInterval = setInterval(() => doFillIfNeeded(), 500);
+    // Navigation events cover history changes. The interval only catches a
+    // site that rewrites location.href without firing one, and it stays slow.
+    window.addEventListener("popstate", onNavigation);
+    window.addEventListener("hashchange", onNavigation);
+    doFillInterval = setInterval(() => doFillIfNeeded(), 2000);
+  }
+
+  function onNavigation() {
+    doFillIfNeeded();
   }
 
   function doFillIfNeeded(force = false) {
@@ -65,6 +73,8 @@ function loadAutofiller() {
     if (doFillInterval) {
       window.clearInterval(doFillInterval);
     }
+    window.removeEventListener("popstate", onNavigation);
+    window.removeEventListener("hashchange", onNavigation);
   }
 
   function clearDelayFillTimeout() {

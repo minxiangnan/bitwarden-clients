@@ -53,6 +53,7 @@ import {
   reorderGroupRecords,
 } from "../authenticator-groups";
 import {
+  authenticatorRowsKey,
   composeAuthenticatorEntries,
   hostFromUri,
   isLoginBackedId,
@@ -211,6 +212,8 @@ export class AuthenticatorService {
   private refreshGeneration = 0;
   /** Ciphertext fingerprint already decrypted into stateSubject. */
   private lastPublishedKey: string | null = null;
+  /** Last list the popup was given. Vault emissions that do not change rows are ignored. */
+  private listedKey = "";
   private droppingDuplicates = false;
   /** API rows before login totps are projected over matching secrets. */
   private rawEntries: AuthenticatorEntryView[] | null = null;
@@ -562,6 +565,7 @@ export class AuthenticatorService {
     const ciphers = await this.cipherService.getAllDecrypted(userId);
     const logins = loginRecordsFrom(ciphers);
     const entries = composeAuthenticatorEntries(this.rawEntries ?? [], logins);
+    this.listedKey = authenticatorRowsKey(entries);
     this.stateSubject.next({
       status: "ready",
       entries,
@@ -581,7 +585,11 @@ export class AuthenticatorService {
     try {
       const logins = loginRecordsFrom(ciphers);
       const entries = composeAuthenticatorEntries(this.rawEntries, logins);
-      this.stateSubject.next({ ...this.stateSubject.value, entries });
+      const key = authenticatorRowsKey(entries);
+      if (key !== this.listedKey) {
+        this.listedKey = key;
+        this.stateSubject.next({ ...this.stateSubject.value, entries });
+      }
       await this.applyStamps(userId, logins);
     } catch (error) {
       this.logService.error(error);
@@ -1235,6 +1243,7 @@ export class AuthenticatorService {
   private clearDecryptedState(): void {
     this.lastPublishedKey = null;
     this.rawEntries = null;
+    this.listedKey = "";
     this.stampAttempt = "";
     this.refreshGeneration++;
     if (

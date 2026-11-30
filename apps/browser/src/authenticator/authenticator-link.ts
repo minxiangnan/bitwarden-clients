@@ -185,6 +185,27 @@ export function describeLoginTotp(
  * secret matches one of those logins, or when `zh.totp.login` points at one.
  * Nothing is deleted. Catalog and undecryptable rows stay.
  */
+/** Stable key for the rows the list renders. Countdown ticks are not part of it. */
+export function authenticatorRowsKey(entries: readonly AuthenticatorEntryView[]): string {
+  let key = "";
+  for (const entry of entries) {
+    key += [
+      entry.id,
+      entry.loginCipherId ?? "",
+      entry.loginTitle ?? "",
+      entry.name,
+      entry.issuer,
+      entry.secret,
+      entry.notes,
+      entry.sortOrder,
+      entry.deletedAt ?? "",
+      entry.undecryptable ? "1" : "0",
+    ].join("\u001f");
+    key += "\u001e";
+  }
+  return key;
+}
+
 export function composeAuthenticatorEntries(
   apiEntries: readonly AuthenticatorEntryView[],
   logins: readonly LoginTotpRecord[],
