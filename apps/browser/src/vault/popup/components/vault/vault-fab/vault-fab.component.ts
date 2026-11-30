@@ -37,6 +37,7 @@ export interface FabNewItemInitialValues {
   imports: [JslibModule, CommonModule, VaultFabComponent, MenuModule, RouterLink, IconModule],
 })
 export class AppVaultFabComponent {
+  protected readonly cipherType = CipherType;
   readonly initialValues = input<FabNewItemInitialValues>();
 
   /** Organizations available to the user */
@@ -88,6 +89,13 @@ export class AppVaultFabComponent {
       organizationId: organizationId,
       folderId: folderId,
       ...loginDetails,
+    };
+  }
+
+  protected genericQueryParams(): AddEditQueryParams {
+    return {
+      ...this.buildQueryParams(CipherType.SecureNote),
+      generic: "1",
     };
   }
 

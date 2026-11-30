@@ -1,5 +1,6 @@
 import { Utils } from "../../platform/misc/utils";
 import { CipherType } from "../enums/cipher-type";
+import { isGenericPassword } from "../utils/generic-password";
 import { CipherViewLike, CipherViewLikeUtils } from "../utils/cipher-view-like-utils";
 
 export interface CipherIconDetails {
@@ -87,7 +88,7 @@ export function buildCipherIcon(
       }
       break;
     case CipherType.SecureNote:
-      icon = "bwi-sticky-note";
+      icon = isGenericPassword(cipher) ? "bwi-lock" : "bwi-sticky-note";
       break;
     case CipherType.Card:
       icon = "bwi-credit-card";

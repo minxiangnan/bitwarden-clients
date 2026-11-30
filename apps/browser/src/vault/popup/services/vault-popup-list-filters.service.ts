@@ -52,6 +52,11 @@ import {
   DIALOG_CIPHER_MENU_ITEMS,
 } from "@bitwarden/common/vault/types/cipher-menu-items";
 import { CipherViewLikeUtils } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
+import {
+  GENERIC_PASSWORD_FILTER,
+  isGenericPassword,
+  PopupTypeFilter,
+} from "@bitwarden/common/vault/utils/generic-password";
 import { BitwardenIcon, ChipFilterOption } from "@bitwarden/components";
 import { Vfo1TerminologyService } from "@bitwarden/vault";
 
@@ -68,7 +73,7 @@ export interface CachedFilterState {
   organizationId?: string;
   collectionId?: string;
   folderId?: string;
-  cipherType?: CipherType | null;
+  cipherType?: PopupTypeFilter | null;
 }
 
 /** All available cipher filters */
@@ -76,7 +81,7 @@ export type PopupListFilter = {
   organization: Organization | null;
   collection: CollectionView | null;
   folder: FolderView | null;
-  cipherType: CipherType | null;
+  cipherType: PopupTypeFilter | null;
 };
 
 /** Delimiter that denotes a level of nesting  */
@@ -245,8 +250,14 @@ export class VaultPopupListFiltersService {
               return false;
             }
 
-            if (
-              filters.cipherType !== null &&
+            if (filters.cipherType === GENERIC_PASSWORD_FILTER) {
+              if (!isGenericPassword(cipher)) {
+                return false;
+              }
+            } else if (filters.cipherType === CipherType.SecureNote && isGenericPassword(cipher)) {
+              return false;
+            } else if (
+              filters.cipherType != null &&
               CipherViewLikeUtils.getType(cipher) !== filters.cipherType
             ) {
               return false;
@@ -290,14 +301,14 @@ export class VaultPopupListFiltersService {
   /**
    * All available cipher types (filtered by policy restrictions and feature flags)
    */
-  readonly cipherTypes$: Observable<ChipFilterOption<CipherType>[]> = combineLatest([
+  readonly cipherTypes$: Observable<ChipFilterOption<PopupTypeFilter>[]> = combineLatest([
     this.restrictedItemTypesService.restricted$,
     this.configService.getFeatureFlag$(FeatureFlag.PM32009NewItemTypes),
   ]).pipe(
     map(([restrictedTypes, allowNewItemTypes]) => {
       const cipherMenuItems = allowNewItemTypes ? DIALOG_CIPHER_MENU_ITEMS : CIPHER_MENU_ITEMS;
 
-      return cipherMenuItems
+      const options: ChipFilterOption<PopupTypeFilter>[] = cipherMenuItems
         .filter((item) => {
           const restriction = restrictedTypes.find((r) => r.cipherType === item.type);
           // Show if no restriction or if the restriction allows viewing in at least one org
@@ -308,6 +319,16 @@ export class VaultPopupListFiltersService {
           label: this.i18nService.t(item.labelKey),
           icon: item.icon as BitwardenIcon,
         }));
+      const noteRestricted = restrictedTypes.find((r) => r.cipherType === CipherType.SecureNote);
+      if (!noteRestricted || noteRestricted.allowViewOrgIds.length > 0) {
+        const noteIndex = options.findIndex((option) => option.value === CipherType.SecureNote);
+        options.splice(noteIndex < 0 ? options.length : noteIndex + 1, 0, {
+          value: GENERIC_PASSWORD_FILTER,
+          label: this.i18nService.t("typeGenericPassword"),
+          icon: "bwi-lock" as BitwardenIcon,
+        });
+      }
+      return options;
     }),
   );
 

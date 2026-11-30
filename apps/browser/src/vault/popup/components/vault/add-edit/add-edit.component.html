@@ -15,7 +15,14 @@
     <app-pop-out slot="end" />
   </popup-header>
 
-  @if (!loading) {
+  @if (!loading && genericMode) {
+    <app-generic-password-panel
+      [initialName]="genericName"
+      [initialContent]="genericContent"
+      [initialFolderId]="genericFolderId"
+      [folders]="genericFolders"
+    />
+  } @else if (!loading) {
     <vault-cipher-form
       formId="cipherForm"
       [config]="config"
@@ -36,12 +43,18 @@
         {{ "saveAndFill" | i18n }}
       </button>
     }
+    @if (genericMode) {
+      <button bitButton type="button" buttonType="primary" [bitAction]="saveGeneric">
+        {{ "save" | i18n }}
+      </button>
+    }
     <button
       bitButton
       type="submit"
       form="cipherForm"
       [buttonType]="saveAndFillEnabled ? 'secondary' : 'primary'"
       #submitBtn
+      [class.tw-hidden]="genericMode"
     >
       {{ (previouslyCouldArchive ? "unarchiveAndSave" : "save") | i18n }}
     </button>

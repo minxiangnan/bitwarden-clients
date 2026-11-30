@@ -37,6 +37,10 @@ import { CipherRepromptType, CipherType } from "@bitwarden/common/vault/enums";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { CipherAuthorizationService } from "@bitwarden/common/vault/services/cipher-authorization.service";
 import { CipherViewLikeUtils } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
+import {
+  genericPasswordContent,
+  isGenericPassword,
+} from "@bitwarden/common/vault/utils/generic-password";
 import { filterOutNullish } from "@bitwarden/common/vault/utils/observable-utilities";
 import {
   RestrictedCipherAction,
@@ -82,6 +86,7 @@ import {
   AutofillConfirmationDialogComponent,
   AutofillConfirmationDialogResult,
 } from "../autofill-confirmation-dialog/autofill-confirmation-dialog.component";
+import { GenericPasswordPanelComponent } from "../generic-password/generic-password-panel.component";
 
 /**
  * The types of actions that can be triggered when loading the view vault item popout via the
@@ -116,6 +121,7 @@ type LoadAction =
     CalloutModule,
     ChipActionComponent,
     ShareButtonComponent,
+    GenericPasswordPanelComponent,
   ],
   providers: [
     { provide: ViewPasswordHistoryService, useClass: BrowserViewPasswordHistoryService },
@@ -130,6 +136,8 @@ export class ViewComponent {
   headerText: string;
   /** The shown view: the revealed view of a restricted cipher while one exists, else the stored one. */
   cipher: CipherView;
+  genericPassword = false;
+  genericContent = "";
   /** The stored copy, which stays restricted while {@link cipher} is its revealed view. */
   private storedCipher: CipherView;
   protected readonly RestrictedCipherAction = RestrictedCipherAction;
@@ -193,7 +201,11 @@ export class ViewComponent {
           const cipher = await firstValueFrom(
             this.revealedCipherService.displayView$(this.activeUserId, stored),
           );
-          this.headerText = this.setHeader(cipher.type);
+          this.genericPassword = isGenericPassword(cipher);
+          this.genericContent = genericPasswordContent(cipher.notes);
+          this.headerText = this.genericPassword
+            ? this.i18nService.t("viewGenericPassword")
+            : this.setHeader(cipher.type);
 
           // Handling the load action needs to take place before setting `this.cipher`,
           // This is important for scenarios where the action requires a password re-prompt.

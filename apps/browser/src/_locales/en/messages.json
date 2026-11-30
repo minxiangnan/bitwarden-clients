@@ -2700,6 +2700,30 @@
   "typeNote": {
     "message": "Note"
   },
+  "typeGenericPassword": {
+    "message": "Generic password"
+  },
+  "addGenericPassword": {
+    "message": "Add generic password"
+  },
+  "editGenericPassword": {
+    "message": "Edit generic password"
+  },
+  "viewGenericPassword": {
+    "message": "Generic password"
+  },
+  "genericPasswordContent": {
+    "message": "Content"
+  },
+  "genericPasswordCopied": {
+    "message": "Copied"
+  },
+  "genericPasswordShow": {
+    "message": "Show content"
+  },
+  "genericPasswordHide": {
+    "message": "Hide content"
+  },
   "typeBankAccount": {
     "message": "Bank account"
   },
@@ -5127,7 +5151,7 @@
     }
   },
   "selectPlaceholder": {
-    "message": "-- Select --"
+    "message": "Select"
   },
   "multiSelectPlaceholder": {
     "message": "-- Type to filter --"

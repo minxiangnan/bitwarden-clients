@@ -8,7 +8,9 @@
     </ng-container>
   </popup-header>
 
-  @if (cipher) {
+  @if (cipher && genericPassword) {
+    <app-generic-password-panel viewOnly [initialContent]="genericContent" />
+  } @else if (cipher) {
     <app-cipher-view [cipher]="cipher">
       @if (showAutofillButton()) {
         <button

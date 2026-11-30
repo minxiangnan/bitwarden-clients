@@ -173,6 +173,7 @@ describe("VaultPopupListFiltersService", () => {
           CipherType.Card,
           CipherType.Identity,
           CipherType.SecureNote,
+          "generic",
           CipherType.SshKey,
         ]);
         done();
@@ -189,6 +190,7 @@ describe("VaultPopupListFiltersService", () => {
           CipherType.Login,
           CipherType.Identity,
           CipherType.SecureNote,
+          "generic",
           CipherType.SshKey,
         ]);
         done();
@@ -220,6 +222,7 @@ describe("VaultPopupListFiltersService", () => {
           CipherType.DriversLicense,
           CipherType.Passport,
           CipherType.SecureNote,
+          "generic",
           CipherType.SshKey,
         ]);
         done();

@@ -7,7 +7,7 @@ import {
   OnInit,
   signal,
 } from "@angular/core";
-import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
+import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from "@angular/forms";
 import { ActivatedRoute, Router } from "@angular/router";
 import { firstValueFrom } from "rxjs";
 
@@ -20,6 +20,7 @@ import {
   destructiveTitle,
   DialogService,
   FormFieldModule,
+  SelectModule,
   ToastService,
 } from "@bitwarden/components";
 
@@ -56,11 +57,13 @@ import { McpAccessService } from "./mcp-access.service";
   selector: "app-authenticator-form",
   imports: [
     CommonModule,
+    FormsModule,
     ReactiveFormsModule,
     JslibModule,
     ButtonModule,
     CheckboxModule,
     FormFieldModule,
+    SelectModule,
     PopupPageComponent,
     PopupHeaderComponent,
     PopOutComponent,

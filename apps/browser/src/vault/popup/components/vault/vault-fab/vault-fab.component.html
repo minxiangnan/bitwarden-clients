@@ -22,6 +22,12 @@
         <bit-icon [name]="menuItem.icon" slot="start" />
         {{ menuItem.labelKey | i18n }}
       </a>
+      @if (menuItem.type === cipherType.Login) {
+        <a bitMenuItem [routerLink]="['/add-cipher']" [queryParams]="genericQueryParams()">
+          <bit-icon name="bwi-lock" slot="start" />
+          {{ "typeGenericPassword" | i18n }}
+        </a>
+      }
     }
     <button type="button" bitMenuItem (click)="openFolderDialog()" slot="footer">
       <bit-icon name="bwi-folder" slot="start" />

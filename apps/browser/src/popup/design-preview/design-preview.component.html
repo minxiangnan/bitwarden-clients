@@ -4,6 +4,13 @@
   <app-authenticator-groups />
 } @else if (screen() === "uri-match") {
   <app-uri-match-preview />
+} @else if (
+  screen() === "login-view" ||
+  screen() === "login-edit" ||
+  screen() === "generic-new" ||
+  screen() === "generic-view"
+) {
+  <app-vault-form-preview [screen]="screen() ?? ''" />
 } @else if (screen() === "tabbar") {
   <popup-page>
     <popup-header slot="header" pageTitle="验证器"></popup-header>

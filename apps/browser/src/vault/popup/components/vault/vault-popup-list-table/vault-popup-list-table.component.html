@@ -1,3 +1,6 @@
+@if (genericCopied()) {
+  <p data-zh-copy-toast role="status">{{ "genericPasswordCopied" | i18n }}</p>
+}
 <bit-table-v2
   bitScrollCollapseSource
   [tableDef]="table"
@@ -191,7 +194,10 @@
           </div>
           <span class="tw-flex tw-min-w-0 tw-items-center tw-gap-1">
             <span class="tw-text-muted tw-text-xs tw-truncate">
-              <app-vault-row-subtitle [cipher]="row.cipher"></app-vault-row-subtitle>
+              <app-vault-row-subtitle
+                [cipher]="row.cipher"
+                [revealGeneric]="genericRevealed(row.cipher)"
+              ></app-vault-row-subtitle>
             </span>
             <app-uri-match-badge [cipher]="row.cipher" />
           </span>
@@ -217,7 +223,24 @@
             [label]="'launchWebsiteForName' | i18n: row.cipher.name"
           ></button>
         }
-        @if (row.actions.showCopyActions) {
+        @if (isGenericPassword(row.cipher)) {
+          <button
+            type="button"
+            size="small"
+            [bitIconButton]="genericRevealed(row.cipher) ? 'bwi-eye-slash' : 'bwi-eye'"
+            [label]="
+              (genericRevealed(row.cipher) ? 'genericPasswordHide' : 'genericPasswordShow') | i18n
+            "
+            (click)="toggleGenericReveal(row.cipher, $event)"
+          ></button>
+          <button
+            type="button"
+            bitIconButton="bwi-clone"
+            size="small"
+            [label]="'copy' | i18n"
+            (click)="copyGeneric(row.cipher, $event)"
+          ></button>
+        } @else if (row.actions.showCopyActions) {
           <app-item-copy-actions [cipher]="row.cipher"></app-item-copy-actions>
         }
         <app-item-more-options

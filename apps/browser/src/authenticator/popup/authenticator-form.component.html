@@ -68,12 +68,12 @@
 
     <bit-form-field>
       <bit-label>{{ "authenticatorGroups" | i18n }}</bit-label>
-      <select bitInput formControlName="groupId">
-        <option value="">{{ "authenticatorUngrouped" | i18n }}</option>
+      <bit-select formControlName="groupId" [placeholder]="'authenticatorUngrouped' | i18n">
+        <bit-option value="" [label]="'authenticatorUngrouped' | i18n"></bit-option>
         @for (group of groupChoices(); track group.id) {
-          <option [value]="group.id">{{ group.name }}</option>
+          <bit-option [value]="group.id" [label]="group.name"></bit-option>
         }
-      </select>
+      </bit-select>
     </bit-form-field>
 
     <bit-form-field>
@@ -103,11 +103,15 @@
       }
       <bit-form-field>
         <bit-label>{{ "authenticatorType" | i18n }}</bit-label>
-        <select bitInput [value]="otpType()" (change)="setOtpType($any($event.target).value)">
-          <option value="totp">{{ "authenticatorTypeTotp" | i18n }}</option>
-          <option value="hotp">{{ "authenticatorTypeHotp" | i18n }}</option>
-          <option value="steam">{{ "authenticatorTypeSteam" | i18n }}</option>
-        </select>
+        <bit-select
+          [ngModel]="otpType()"
+          (ngModelChange)="setOtpType($event)"
+          [ngModelOptions]="{ standalone: true }"
+        >
+          <bit-option value="totp" [label]="'authenticatorTypeTotp' | i18n"></bit-option>
+          <bit-option value="hotp" [label]="'authenticatorTypeHotp' | i18n"></bit-option>
+          <bit-option value="steam" [label]="'authenticatorTypeSteam' | i18n"></bit-option>
+        </bit-select>
       </bit-form-field>
       <bit-form-field>
         <bit-label>{{ "authenticatorHost" | i18n }}</bit-label>
@@ -144,11 +148,11 @@
       }
       <bit-form-field>
         <bit-label>{{ "authenticatorAlgorithm" | i18n }}</bit-label>
-        <select bitInput formControlName="algorithm">
+        <bit-select formControlName="algorithm">
           @for (algorithm of algorithms; track algorithm) {
-            <option [value]="algorithm">{{ algorithm }}</option>
+            <bit-option [value]="algorithm" [label]="algorithm"></bit-option>
           }
-        </select>
+        </bit-select>
       </bit-form-field>
       <bit-form-field>
         <bit-label>{{ "authenticatorDigits" | i18n }}</bit-label>

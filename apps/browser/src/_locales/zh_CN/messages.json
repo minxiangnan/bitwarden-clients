@@ -2700,6 +2700,30 @@
   "typeNote": {
     "message": "笔记"
   },
+  "typeGenericPassword": {
+    "message": "通用密码"
+  },
+  "addGenericPassword": {
+    "message": "添加通用密码"
+  },
+  "editGenericPassword": {
+    "message": "编辑通用密码"
+  },
+  "viewGenericPassword": {
+    "message": "通用密码"
+  },
+  "genericPasswordContent": {
+    "message": "内容"
+  },
+  "genericPasswordCopied": {
+    "message": "已复制"
+  },
+  "genericPasswordShow": {
+    "message": "显示内容"
+  },
+  "genericPasswordHide": {
+    "message": "隐藏内容"
+  },
   "typeBankAccount": {
     "message": "银行账户"
   },
@@ -5127,7 +5151,7 @@
     }
   },
   "selectPlaceholder": {
-    "message": "-- 选择 --"
+    "message": "请选择"
   },
   "multiSelectPlaceholder": {
     "message": "-- 输入以筛选 --"

@@ -10,6 +10,7 @@ import {
   DestroyRef,
   effect,
   inject,
+  signal,
   Injector,
   isDevMode,
   viewChild,
@@ -31,6 +32,12 @@ import { ConfigService } from "@bitwarden/common/platform/abstractions/config/co
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { CipherId } from "@bitwarden/common/types/guid";
 import { CipherType } from "@bitwarden/common/vault/enums";
+import {
+  genericPasswordContent,
+  isGenericPassword,
+  matchesPopupCipherType,
+  PopupTypeFilter,
+} from "@bitwarden/common/vault/utils/generic-password";
 import { FolderView } from "@bitwarden/common/vault/models/view/folder.view";
 import {
   CipherViewLike,
@@ -65,7 +72,6 @@ import {
   hasMultipleVaults,
   matchesFolder,
   matchesSharedFolder,
-  matchesType,
   matchesVault,
   NO_FOLDER,
   organizationNameForScope,
@@ -265,14 +271,14 @@ export class VaultPopupListTableComponent {
   protected readonly filterPredicate = (
     row: VaultTableRow,
     values: {
-      cipherType?: CipherType | null;
+      cipherType?: PopupTypeFilter | null;
       organization?: string[];
       collection?: string[];
       folder?: string[];
       [contributedKey: string]: unknown;
     },
   ): boolean =>
-    matchesType(row.cipher, values.cipherType) &&
+    matchesPopupCipherType(row.cipher, values.cipherType) &&
     matchesVault(row.cipher, values.organization) &&
     matchesSharedFolder(row.cipher, values.collection) &&
     matchesFolder(row.cipher, values.folder) &&
@@ -317,7 +323,7 @@ export class VaultPopupListTableComponent {
   protected readonly emptyStateFilterValues = computed((): VaultItemsTableFilters => {
     const values = this.tableEl()?.filterValues() as
       | {
-          cipherType?: CipherType | null;
+          cipherType?: PopupTypeFilter | null;
           organization?: string[];
           collection?: string[];
           folder?: string[];
@@ -329,7 +335,10 @@ export class VaultPopupListTableComponent {
 
     return {
       search: this.hasSearchText() ? values?.search : undefined,
-      type: values?.cipherType ?? undefined,
+      type:
+        values?.cipherType == null || values.cipherType === "generic"
+          ? undefined
+          : values.cipherType,
       vault: values?.organization,
       sharedFolder: values?.collection,
       folder: values?.folder,
@@ -361,8 +370,39 @@ export class VaultPopupListTableComponent {
    * folders/collections narrowed away by the selected organization), which hides that chip.
    *
    */
+  protected readonly isGenericPassword = isGenericPassword;
+  protected readonly revealedGenericIds = signal<ReadonlySet<string>>(new Set());
+  protected readonly genericCopied = signal(false);
+
+  protected genericRevealed(cipher: CipherViewLike): boolean {
+    return this.revealedGenericIds().has(String(cipher.id));
+  }
+
+  protected toggleGenericReveal(cipher: CipherViewLike, event: Event): void {
+    event.stopPropagation();
+    const id = String(cipher.id);
+    this.revealedGenericIds.update((current) => {
+      const next = new Set(current);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }
+
+  protected async copyGeneric(cipher: CipherViewLike, event: Event): Promise<void> {
+    event.stopPropagation();
+    await navigator.clipboard.writeText(
+      genericPasswordContent(CipherViewLikeUtils.getNotes(cipher)),
+    );
+    this.genericCopied.set(true);
+    window.setTimeout(() => this.genericCopied.set(false), 1500);
+  }
+
   protected readonly cipherTypeOptions = toSignal(this.listFiltersService.cipherTypes$, {
-    initialValue: [] as ChipFilterOption<CipherType>[],
+    initialValue: [] as ChipFilterOption<PopupTypeFilter>[],
   });
 
   /**
