@@ -192,6 +192,23 @@ class InsertAutofillContentService implements InsertAutofillContentServiceInterf
   }
 
   /**
+   * Drops a readonly flag that exists only to block password managers.
+   * Disabled controls are left unchanged.
+   */
+  private releaseTransientReadonly(element: FormFieldElement) {
+    if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
+      if (element.disabled) {
+        return;
+      }
+      element.readOnly = false;
+      element.removeAttribute("readonly");
+      if (element.getAttribute("aria-readonly") === "true") {
+        element.removeAttribute("aria-readonly");
+      }
+    }
+  }
+
+  /**
    * Identifies the type of element passed and inserts the value into the element.
    * Will trigger simulated events on the element to ensure that the element is
    * properly updated.
@@ -207,8 +224,17 @@ class InsertAutofillContentService implements InsertAutofillContentServiceInterf
     const elementValue = (element as HTMLInputElement)?.value || element?.innerText || "";
     const elementAlreadyHasTheValue = !!(elementValue?.length && elementValue === value);
 
-    if (elementAlreadyHasTheValue || isReadonlyOrDisabledFormFieldElement(element)) {
+    if (elementAlreadyHasTheValue) {
       return;
+    }
+
+    // Right-click and keyboard fill run while a site still has the anti-autofill
+    // `readonly` flag set. Clear that flag and fill. Disabled fields stay blocked.
+    if (isReadonlyOrDisabledFormFieldElement(element)) {
+      this.releaseTransientReadonly(element);
+      if (isReadonlyOrDisabledFormFieldElement(element)) {
+        return;
+      }
     }
 
     if (!elementIsFillableFormField(element)) {

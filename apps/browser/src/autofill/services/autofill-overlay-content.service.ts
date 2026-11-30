@@ -286,7 +286,10 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
       return;
     }
 
-    if (isReadonlyOrDisabledFormFieldElement(formFieldElement, autofillFieldData)) {
+    // Disabled fields cannot accept a fill. A readonly login field is not skipped:
+    // sites set `readonly` until the first pointer event to hide password-manager
+    // icons, then clear it. Listeners have to be in place before that happens.
+    if (this.isDisabledFormField(formFieldElement)) {
       return;
     }
 
@@ -959,7 +962,7 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
    */
   private async focusInlineMenuList() {
     if (this.mostRecentlyFocusedField && !(await this.isInlineMenuListVisible())) {
-      if (isReadonlyOrDisabledFormFieldElement(this.mostRecentlyFocusedField)) {
+      if (this.isDisabledFormField(this.mostRecentlyFocusedField)) {
         return;
       }
       this.clearFocusInlineMenuListTimeout();
@@ -1131,7 +1134,7 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
    * @param formFieldElement - The form field element that triggered the click event.
    */
   private async triggerFormFieldClickedAction(formFieldElement: ElementWithOpId<FormFieldElement>) {
-    if (isReadonlyOrDisabledFormFieldElement(formFieldElement)) {
+    if (this.isDisabledFormField(formFieldElement)) {
       return;
     }
 
@@ -1165,7 +1168,7 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     if (await this.isFieldCurrentlyFilling()) {
       return;
     }
-    if (isReadonlyOrDisabledFormFieldElement(formFieldElement)) {
+    if (this.isDisabledFormField(formFieldElement)) {
       return;
     }
 
@@ -1517,7 +1520,10 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     formFieldElement: ElementWithOpId<FormFieldElement>,
     autofillFieldData: AutofillField,
   ): boolean {
-    if (!autofillFieldData.readonly && !autofillFieldData.disabled && autofillFieldData.viewable) {
+    // Readonly is not "hidden". Anti-autofill fields are visible and only
+    // temporarily readonly; treating them as hidden attaches listeners on the
+    // focus event that still sees readonly, which is too late to open the menu.
+    if (!this.isDisabledFormField(formFieldElement) && autofillFieldData.viewable) {
       this.removeHiddenFieldFallbackListener(formFieldElement);
       return false;
     }
@@ -1709,6 +1715,21 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
    */
   private async isFieldCurrentlyFocused() {
     return (await this.sendExtensionMessage("checkIsFieldCurrentlyFocused")) === true;
+  }
+
+  /**
+   * A disabled control cannot be filled. Readonly is handled separately so a
+   * field that is only readonly still receives the inline menu.
+   */
+  private isDisabledFormField(formFieldElement: FormFieldElement): boolean {
+    if (
+      "disabled" in formFieldElement &&
+      Boolean((formFieldElement as HTMLInputElement).disabled)
+    ) {
+      return true;
+    }
+
+    return getAttributeBoolean(formFieldElement, "disabled");
   }
 
   /**

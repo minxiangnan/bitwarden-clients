@@ -1198,27 +1198,52 @@ describe("AutofillOverlayContentService", () => {
           expect(sendExtensionMessageSpy).toHaveBeenCalledWith("openAutofillInlineMenu");
         });
 
-        it("does not open the autofill inline menu for readonly fields", async () => {
+        it("opens the autofill inline menu for a readonly login field", async () => {
           const input = autofillFieldElement as HTMLInputElement;
           input.readOnly = true;
+          autofillFieldData.readonly = true;
           await autofillOverlayContentService.setupOverlayListeners(
             autofillFieldElement,
             autofillFieldData,
             pageDetailsMock,
           );
+
           autofillFieldElement.dispatchEvent(new Event("focus"));
           await flushPromises();
-          expect(sendExtensionMessageSpy).not.toHaveBeenCalledWith("openAutofillInlineMenu");
+
+          expect(sendExtensionMessageSpy).toHaveBeenCalledWith("openAutofillInlineMenu");
         });
 
-        it("skips setup when focusing a readonly field", async () => {
+        it("sets up listeners on a readonly login field before the page clears readonly", async () => {
           const input = autofillFieldElement as HTMLInputElement;
           input.readOnly = true;
+          autofillFieldData.readonly = true;
           await autofillOverlayContentService.setupOverlayListeners(
             autofillFieldElement,
             autofillFieldData,
             pageDetailsMock,
           );
+
+          expect(autofillFieldElement.addEventListener).toHaveBeenCalledWith(
+            EVENTS.KEYUP,
+            expect.any(Function),
+          );
+          expect(autofillFieldElement.addEventListener).toHaveBeenCalledWith(
+            EVENTS.FOCUS,
+            expect.any(Function),
+          );
+        });
+
+        it("does not set up the inline menu on a disabled field", async () => {
+          const input = autofillFieldElement as HTMLInputElement;
+          input.disabled = true;
+          autofillFieldData.disabled = true;
+          await autofillOverlayContentService.setupOverlayListeners(
+            autofillFieldElement,
+            autofillFieldData,
+            pageDetailsMock,
+          );
+
           expect(sendExtensionMessageSpy).not.toHaveBeenCalledWith("openAutofillInlineMenu");
           expect(autofillFieldElement.addEventListener).not.toHaveBeenCalledWith(
             EVENTS.KEYUP,
@@ -1678,7 +1703,9 @@ describe("AutofillOverlayContentService", () => {
 
         it("reports a username after the field is cleared", () => {
           jest.useFakeTimers();
-          const input = document.createElement("input") as ElementWithOpId<FillableFormFieldElement>;
+          const input = document.createElement(
+            "input",
+          ) as ElementWithOpId<FillableFormFieldElement>;
           input.value = "ada";
           const field = createAutofillFieldMock({
             fieldQualifier: AutofillFieldQualifier.username,
