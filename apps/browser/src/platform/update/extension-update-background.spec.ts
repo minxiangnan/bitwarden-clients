@@ -75,7 +75,7 @@ describe("extension update background", () => {
     expect(badges).toEqual(["新"]);
   });
 
-  it("does not fetch again the same day unless the user asks", async () => {
+  it("does not fetch again inside the six hour window unless the user asks", async () => {
     const fetchImpl = jest.fn();
     const now = UPDATE_CHECK_INTERVAL_MS * 2;
 

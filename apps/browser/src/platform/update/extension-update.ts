@@ -3,7 +3,7 @@
  * 2026.11.N line so Chrome treats each build as newer; this string is what we
  * compare with GitHub tags `v-zh-authenticator-X.Y.Z`.
  */
-export const AUTHENTICATOR_RELEASE_VERSION = "1.3.15";
+export const AUTHENTICATOR_RELEASE_VERSION = "1.3.16";
 
 /**
  * GitHub releases API. Chrome MV3 host_permissions already includes every
@@ -19,8 +19,8 @@ export const UPDATE_STORAGE_KEY = "zhAuthenticatorUpdate";
 
 export const UPDATE_CHECK_ALARM = "zh-authenticator-update-check";
 
-/** Automatic checks stay at least this far apart. */
-export const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+/** Popup open and the background alarm reuse a check this recent. */
+export const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
 /** Opening Settings reuses a check this recent instead of calling GitHub again. */
 export const SETTINGS_UPDATE_CACHE_MS = 5 * 60 * 1000;

@@ -521,19 +521,16 @@ export function startExtensionUpdateChecker(): void {
       const state = normalizeStoredUpdate(changes[UPDATE_STORAGE_KEY].newValue);
       syncBadge(state, Date.now(), browser);
     });
+    const periodInMinutes = UPDATE_CHECK_INTERVAL_MS / MINUTE_MS;
     const pending = chrome.alarms.get(UPDATE_CHECK_ALARM, (alarm) => {
       consumeRuntimeLastError();
-      if (alarm) {
+      if (alarm != null && alarm.periodInMinutes === periodInMinutes) {
         return;
       }
       finishPromise(
-        chrome.alarms.create(
-          UPDATE_CHECK_ALARM,
-          { periodInMinutes: UPDATE_CHECK_INTERVAL_MS / MINUTE_MS },
-          () => {
-            consumeRuntimeLastError();
-          },
-        ),
+        chrome.alarms.create(UPDATE_CHECK_ALARM, { periodInMinutes }, () => {
+          consumeRuntimeLastError();
+        }),
       );
     });
     finishPromise(pending);

@@ -9810,6 +9810,9 @@
   "authenticatorNewVersion": {
     "message": "最新版本"
   },
+  "authenticatorUpdateBadge": {
+    "message": "有新版本"
+  },
   "authenticatorUpdateFailed": {
     "message": "检查失败，请检查网络后再试"
   },
