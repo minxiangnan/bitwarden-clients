@@ -77,6 +77,21 @@ describe("ExtensionIframeChannel", () => {
     expect(postMessage).not.toHaveBeenCalled();
   });
 
+  it("delivers to a sandboxed frame whose message origin is the opaque null origin", () => {
+    channel.close();
+    channel = new ExtensionIframeChannel();
+    channel.listen(
+      iframe,
+      (origin) => origin === "null" || origin === extensionOrigin,
+      (data) => commandIs(data, "ready"),
+    );
+    channel.send({ command: "init" });
+
+    ready("null");
+
+    expect(postMessage).toHaveBeenCalledWith({ command: "init" }, "*");
+  });
+
   it("sends immediately after the handshake and still refuses a wildcard origin", () => {
     ready();
     channel.send({ command: "update" });

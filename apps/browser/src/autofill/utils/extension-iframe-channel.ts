@@ -265,7 +265,13 @@ export class ExtensionIframeChannel {
     }
 
     try {
-      iframe.contentWindow.postMessage(message, targetOrigin);
+      // A sandboxed extension frame (the inline-menu button and list) reports
+      // its message origin as the opaque origin "null". Chrome rejects that
+      // string as a postMessage target origin, so the init payload never
+      // arrives and the key icon stays blank. "*" still addresses only this
+      // frame's window; the child checks event.source and the session token.
+      const deliverableOrigin = targetOrigin === "null" ? "*" : targetOrigin;
+      iframe.contentWindow.postMessage(message, deliverableOrigin);
     } catch {
       // The frame navigated or its origin no longer matches. Drop the message
       // instead of letting the DOMException reach chrome://extensions.
