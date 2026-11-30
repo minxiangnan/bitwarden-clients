@@ -13,6 +13,18 @@ import {
 
 import { AutofillInlineMenuIframeService } from "./autofill-inline-menu-iframe.service";
 
+function useFrameWindow(iframe: HTMLIFrameElement): Window {
+  const donor = document.createElement("iframe");
+  document.body.appendChild(donor);
+  const frameWindow = donor.contentWindow as Window;
+  jest.spyOn(frameWindow, "postMessage").mockImplementation(() => undefined);
+  Object.defineProperty(iframe, "contentWindow", {
+    configurable: true,
+    get: () => frameWindow,
+  });
+  return frameWindow;
+}
+
 describe("AutofillInlineMenuIframeService", () => {
   let autofillInlineMenuIframeService: AutofillInlineMenuIframeService;
   let portSpy: chrome.runtime.Port;
@@ -22,7 +34,9 @@ describe("AutofillInlineMenuIframeService", () => {
   let sendExtensionMessageSpy: jest.SpyInstance;
 
   beforeEach(() => {
-    const shadow = document.createElement("div").attachShadow({ mode: "open" });
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const shadow = host.attachShadow({ mode: "open" });
     autofillInlineMenuIframeService = new AutofillInlineMenuIframeService(
       shadow,
       AutofillOverlayPort.Button,
@@ -46,6 +60,7 @@ describe("AutofillInlineMenuIframeService", () => {
   });
 
   afterEach(() => {
+    document.body.innerHTML = "";
     jest.clearAllMocks();
   });
 
@@ -100,6 +115,40 @@ describe("AutofillInlineMenuIframeService", () => {
       expect(serviceWithoutAlert["ariaAlertElement"]).toBeUndefined();
     });
 
+    it("queues iframe messages until the container announces ready from the extension origin", () => {
+      autofillInlineMenuIframeService.initMenuIframe();
+      const iframe = autofillInlineMenuIframeService["iframe"];
+      const frameWindow = useFrameWindow(iframe);
+      const postMessage = frameWindow.postMessage as jest.Mock;
+      iframe.dispatchEvent(new Event(EVENTS.LOAD));
+      const port = autofillInlineMenuIframeService["port"];
+
+      sendPortMessage(port, { command: "unregisteredMessage" });
+      globalThis.dispatchEvent(
+        new MessageEvent("message", {
+          data: { command: "inlineMenuContainerReady" },
+          origin: "https://github.com",
+          source: frameWindow,
+        }),
+      );
+
+      expect(postMessage).not.toHaveBeenCalled();
+
+      globalThis.dispatchEvent(
+        new MessageEvent("message", {
+          data: { command: "inlineMenuContainerReady" },
+          origin: autofillInlineMenuIframeService["extensionOrigin"],
+          source: frameWindow,
+        }),
+      );
+
+      expect(postMessage).toHaveBeenCalledWith(
+        { command: "unregisteredMessage" },
+        autofillInlineMenuIframeService["extensionOrigin"],
+      );
+      expect(postMessage).not.toHaveBeenCalledWith(expect.anything(), "*");
+    });
+
     describe("on load of the iframe source", () => {
       beforeEach(() => {
         autofillInlineMenuIframeService.initMenuIframe();
@@ -149,13 +198,14 @@ describe("AutofillInlineMenuIframeService", () => {
     beforeEach(() => {
       autofillInlineMenuIframeService.initMenuIframe();
       autofillInlineMenuIframeService["iframe"].dispatchEvent(new Event(EVENTS.LOAD));
-      Object.defineProperty(autofillInlineMenuIframeService["iframe"], "contentWindow", {
-        value: {
-          postMessage: jest.fn(),
-        },
-        writable: true,
-      });
-      jest.spyOn(autofillInlineMenuIframeService["iframe"].contentWindow, "postMessage");
+      const frameWindow = useFrameWindow(autofillInlineMenuIframeService["iframe"]);
+      globalThis.dispatchEvent(
+        new MessageEvent("message", {
+          data: { command: "inlineMenuContainerReady" },
+          origin: autofillInlineMenuIframeService["extensionOrigin"],
+          source: frameWindow,
+        }),
+      );
       portSpy = autofillInlineMenuIframeService["port"];
     });
 

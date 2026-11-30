@@ -8,6 +8,7 @@ import {
   watchRuntimePort,
 } from "../../../../platform/browser/runtime-channel";
 import { sendExtensionMessage, setElementStyles } from "../../../utils";
+import { ExtensionIframeChannel, commandIs } from "../../../utils/extension-iframe-channel";
 import { resolveTheme } from "../../../utils/resolve-theme";
 import {
   BackgroundPortMessageHandlers,
@@ -23,6 +24,7 @@ export class AutofillInlineMenuIframeService implements AutofillInlineMenuIframe
   private closed = false;
   private portKey?: string;
   private readonly extensionOrigin: string;
+  private readonly iframeChannel = new ExtensionIframeChannel();
   private iframeMutationObserver: MutationObserver;
   /**
    *  Initialized in initMenuIframe which makes it safe to assert non null by lifecycle.
@@ -97,7 +99,12 @@ export class AutofillInlineMenuIframeService implements AutofillInlineMenuIframe
    * that is declared.
    */
   initMenuIframe() {
-    this.defaultIframeAttributes.src = BrowserApi.getRuntimeURL("overlay/menu.html");
+    const menuUrl = new URL(BrowserApi.getRuntimeURL("overlay/menu.html"));
+    const parentOrigin = globalThis.location.origin;
+    if (parentOrigin && parentOrigin !== "null") {
+      menuUrl.searchParams.set("parentOrigin", parentOrigin);
+    }
+    this.defaultIframeAttributes.src = menuUrl.toString();
     this.defaultIframeAttributes.title = this.iframeTitle;
 
     this.iframe = globalThis.document.createElement("iframe");
@@ -107,6 +114,11 @@ export class AutofillInlineMenuIframeService implements AutofillInlineMenuIframe
     this.iframeStyles = { ...this.iframeStyles, ...this.initStyles };
     this.setElementStyles(this.iframe, this.iframeStyles, true);
     this.iframe.addEventListener(EVENTS.LOAD, this.setupPortMessageListener);
+    this.iframeChannel.listen(
+      this.iframe,
+      (origin) => origin === this.extensionOrigin,
+      (data) => commandIs(data, "inlineMenuContainerReady"),
+    );
 
     if (this.ariaAlert) {
       this.createAriaAlertElement();
@@ -304,10 +316,7 @@ export class AutofillInlineMenuIframeService implements AutofillInlineMenuIframe
   }
 
   private postMessageToIFrame(message: any) {
-    this.iframe.contentWindow?.postMessage(
-      { portKey: this.portKey, ...message },
-      this.extensionOrigin,
-    );
+    this.iframeChannel.send({ portKey: this.portKey, ...message });
   }
 
   /**

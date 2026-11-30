@@ -8,6 +8,7 @@ import {
   watchRuntimePort,
 } from "../../../../../platform/browser/runtime-channel";
 import { generateRandomChars, setElementStyles } from "../../../../utils";
+import { ExtensionIframeChannel, commandIs } from "../../../../utils/extension-iframe-channel";
 import {
   InitAutofillInlineMenuElementMessage,
   AutofillInlineMenuContainerWindowMessageHandlers,
@@ -48,6 +49,7 @@ export class AutofillInlineMenuContainer {
   private token: string;
   private isInitialized: boolean = false;
   private readonly extensionOrigin: string;
+  private readonly pageChannel = new ExtensionIframeChannel();
   private readonly iframeStyles: Partial<CSSStyleDeclaration> = {
     all: "initial",
     position: "fixed",
@@ -84,6 +86,7 @@ export class AutofillInlineMenuContainer {
   constructor() {
     this.token = generateRandomChars(32);
     this.extensionOrigin = BrowserApi.getRuntimeURL("")?.slice(0, -1);
+    this.announceContainerReady();
     globalThis.addEventListener("message", this.handleWindowMessage);
     globalThis.addEventListener("pagehide", this.handlePageHide);
     globalThis.addEventListener("pageshow", this.handlePageShow);
@@ -124,8 +127,32 @@ export class AutofillInlineMenuContainer {
       this.setupPortMessageListener(message);
     };
     this.inlineMenuPageIframe.addEventListener(EVENTS.LOAD, handleInlineMenuPageIframeLoad);
+    this.inlineMenuPageIframe.src = this.withParentOrigin(message.iframeUrl);
+    this.pageChannel.listen(
+      this.inlineMenuPageIframe,
+      (origin) => origin === "null" || origin === this.extensionOrigin,
+      (data) => commandIs(data, "inlineMenuPageReady"),
+    );
 
     globalThis.document.body.appendChild(this.inlineMenuPageIframe);
+  }
+
+  private announceContainerReady() {
+    const parentOrigin = new URLSearchParams(globalThis.location.search).get("parentOrigin");
+    if (!parentOrigin) {
+      return;
+    }
+    globalThis.parent.postMessage({ command: "inlineMenuContainerReady" }, parentOrigin);
+  }
+
+  private withParentOrigin(iframeUrl: string): string {
+    try {
+      const url = new URL(iframeUrl);
+      url.searchParams.set("parentOrigin", this.extensionOrigin);
+      return url.toString();
+    } catch {
+      return iframeUrl;
+    }
   }
 
   /**
@@ -167,7 +194,7 @@ export class AutofillInlineMenuContainer {
     this.initMessage = message;
     this.openBackgroundPort();
     const initMessage = { ...message, token: this.token };
-    this.postMessageToInlineMenuPageUnsafe(initMessage);
+    this.pageChannel.send(initMessage);
   };
 
   private openBackgroundPort() {
@@ -229,9 +256,7 @@ export class AutofillInlineMenuContainer {
    * @param message - The message to post.
    */
   private postMessageToInlineMenuPageUnsafe(message: Record<string, unknown>) {
-    if (this.inlineMenuPageIframe?.contentWindow) {
-      this.inlineMenuPageIframe.contentWindow.postMessage(message, "*");
-    }
+    this.pageChannel.send(message);
   }
 
   /**

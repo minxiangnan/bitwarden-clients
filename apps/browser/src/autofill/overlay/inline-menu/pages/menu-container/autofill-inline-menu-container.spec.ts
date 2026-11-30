@@ -48,17 +48,27 @@ describe("AutofillInlineMenuContainer", () => {
 
       postWindowMessage(message, extensionOrigin);
 
-      jest.spyOn(autofillInlineMenuContainer["inlineMenuPageIframe"].contentWindow, "postMessage");
-      autofillInlineMenuContainer["inlineMenuPageIframe"].dispatchEvent(new Event("load"));
+      const iframe = autofillInlineMenuContainer["inlineMenuPageIframe"];
+      const postMessage = jest.spyOn(iframe.contentWindow, "postMessage");
+      iframe.dispatchEvent(new Event("load"));
 
       expect(chrome.runtime.connect).toHaveBeenCalledWith({ name: message.portName });
+      expect(postMessage).not.toHaveBeenCalled();
+
+      postWindowMessage(
+        { command: "inlineMenuPageReady" },
+        "https://github.com",
+        iframe.contentWindow,
+      );
+      expect(postMessage).not.toHaveBeenCalled();
+
+      postWindowMessage({ command: "inlineMenuPageReady" }, "null", iframe.contentWindow);
       const expectedMessage = expect.objectContaining({
         ...message,
         token: expect.any(String),
       });
-      expect(
-        autofillInlineMenuContainer["inlineMenuPageIframe"].contentWindow.postMessage,
-      ).toHaveBeenCalledWith(expectedMessage, "*");
+      expect(postMessage).toHaveBeenCalledWith(expectedMessage, "null");
+      expect(postMessage).not.toHaveBeenCalledWith(expect.anything(), "*");
     });
 
     it("ignores initialization when URLs are not from extension origin", () => {
@@ -108,6 +118,7 @@ describe("AutofillInlineMenuContainer", () => {
 
       iframe = autofillInlineMenuContainer["inlineMenuPageIframe"];
       jest.spyOn(iframe.contentWindow, "postMessage");
+      postWindowMessage({ command: "inlineMenuPageReady" }, "null", iframe.contentWindow);
       port = createPortSpyMock(AutofillOverlayPort.Button);
       autofillInlineMenuContainer["port"] = port;
     });
@@ -164,7 +175,29 @@ describe("AutofillInlineMenuContainer", () => {
         ...message,
         token: expect.any(String),
       });
-      expect(iframe.contentWindow.postMessage).toHaveBeenCalledWith(expectedMessage, "*");
+      expect(iframe.contentWindow.postMessage).toHaveBeenCalledWith(expectedMessage, "null");
+      expect(iframe.contentWindow.postMessage).not.toHaveBeenCalledWith(expect.anything(), "*");
+    });
+
+    it("holds a parent message until the page iframe is ready", () => {
+      const fresh = new AutofillInlineMenuContainer();
+      const message = {
+        command: "initAutofillInlineMenuButton",
+        iframeUrl,
+        pageTitle,
+        portKey,
+        portName: AutofillOverlayPort.Button,
+      };
+      postWindowMessage(message, extensionOrigin);
+      const pageIframe = fresh["inlineMenuPageIframe"];
+      const postMessage = jest.spyOn(pageIframe.contentWindow, "postMessage");
+
+      postWindowMessage({ command: "checkInlineMenuButtonFocused", portKey });
+      expect(postMessage).not.toHaveBeenCalled();
+
+      pageIframe.remove();
+      postWindowMessage({ command: "inlineMenuPageReady" }, "null", pageIframe.contentWindow);
+      expect(postMessage).not.toHaveBeenCalled();
     });
 
     it("ignores messages from iframe with invalid token", () => {
@@ -211,6 +244,24 @@ describe("AutofillInlineMenuContainer", () => {
       const origin = "https://example.com";
 
       expect(autofillInlineMenuContainer["isExtensionUrlWithOrigin"](url, origin)).toBe(false);
+    });
+
+    it("tells the host page the container is ready without a wildcard origin", () => {
+      window.history.pushState(
+        null,
+        "",
+        `/?parentOrigin=${encodeURIComponent("https://github.com")}`,
+      );
+      const postMessage = jest.spyOn(globalThis.parent, "postMessage");
+
+      new AutofillInlineMenuContainer();
+
+      expect(postMessage).toHaveBeenCalledWith(
+        { command: "inlineMenuContainerReady" },
+        "https://github.com",
+      );
+      expect(postMessage).not.toHaveBeenCalledWith(expect.anything(), "*");
+      window.history.pushState(null, "", "/");
     });
 
     it("rejects empty or invalid URLs", () => {
