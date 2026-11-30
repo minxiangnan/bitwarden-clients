@@ -26,6 +26,20 @@ describe("VaultSettingsService", () => {
     service = new VaultSettingsService(stateProvider, restrictedItemTypesService);
   });
 
+  describe("showPasswordsByDefault$", () => {
+    it("defaults to true when no value is stored", async () => {
+      const result = await firstValueFrom(service.showPasswordsByDefault$);
+      expect(result).toBe(true);
+    });
+
+    it("emits the stored value", async () => {
+      await service.setShowPasswordsByDefault(false);
+      expect(await firstValueFrom(service.showPasswordsByDefault$)).toBe(false);
+      await service.setShowPasswordsByDefault(true);
+      expect(await firstValueFrom(service.showPasswordsByDefault$)).toBe(true);
+    });
+  });
+
   describe("showAtRiskPasswordNotifications$", () => {
     it("defaults to true when no value is stored", async () => {
       const result = await firstValueFrom(service.showAtRiskPasswordNotifications$);

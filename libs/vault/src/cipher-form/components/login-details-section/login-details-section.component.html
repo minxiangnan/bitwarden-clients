@@ -23,7 +23,12 @@
 
     <bit-form-field>
       <bit-label>{{ "password" | i18n }}</bit-label>
-      <input bitInput formControlName="password" type="password" class="tw-font-mono" />
+      <input
+        bitInput
+        formControlName="password"
+        type="password"
+        class="tw-font-mono zh-secret-text"
+      />
       @if (loginDetailsForm.controls.password.enabled) {
         <bit-hint>
           @if (newPasswordGenerated) {
@@ -65,6 +70,7 @@
           bitSuffix
           data-testid="toggle-password-visibility"
           bitPasswordInputToggle
+          [revealWithVaultSetting]="true"
           (toggledChange)="logVisibleEvent($event, EventType.Cipher_ClientToggledPasswordVisible)"
         ></button>
       }

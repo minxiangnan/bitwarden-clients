@@ -2,7 +2,9 @@
 // @ts-strict-ignore
 import { CommonModule, DatePipe } from "@angular/common";
 import {
+  ChangeDetectorRef,
   Component,
+  effect,
   ElementRef,
   EventEmitter,
   inject,
@@ -30,6 +32,7 @@ import {
   LinkModule,
   IconButtonModule,
   ColorPasswordModule,
+  showPasswordsByDefault,
 } from "@bitwarden/components";
 
 import { BitTotpCountdownComponent } from "../../components/totp-countdown/totp-countdown.component";
@@ -96,6 +99,9 @@ export class LoginCredentialsViewComponent implements OnChanges {
   showPasswordCount: boolean = false;
   passwordRevealed: boolean = false;
   totpCodeCopyObj: TotpCodeValues;
+  private passwordTouched = false;
+  private readonly passwordsVisible = showPasswordsByDefault();
+  private readonly changeDetector = inject(ChangeDetectorRef);
 
   private datePipe = inject(DatePipe);
 
@@ -103,7 +109,15 @@ export class LoginCredentialsViewComponent implements OnChanges {
     private billingAccountProfileStateService: BillingAccountProfileStateService,
     private i18nService: I18nService,
     private eventCollectionService: EventCollectionService,
-  ) {}
+  ) {
+    effect(() => {
+      const show = this.passwordsVisible();
+      if (!this.passwordTouched) {
+        this.passwordRevealed = show;
+        this.changeDetector.markForCheck();
+      }
+    });
+  }
 
   get fido2CredentialCreationDateValue(): string {
     const dateCreated = this.i18nService.t("dateCreated");
@@ -120,12 +134,14 @@ export class LoginCredentialsViewComponent implements OnChanges {
         // Reset password input type in case it's been toggled
         this.passwordInput.nativeElement.type = "password";
       }
-      this.passwordRevealed = false;
+      this.passwordTouched = false;
+      this.passwordRevealed = this.passwordsVisible();
       this.showPasswordCount = false;
     }
   }
 
   async pwToggleValue(passwordVisible: boolean) {
+    this.passwordTouched = true;
     this.passwordRevealed = passwordVisible;
 
     if (passwordVisible) {

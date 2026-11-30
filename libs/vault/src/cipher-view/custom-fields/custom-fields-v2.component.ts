@@ -1,5 +1,14 @@
 import { CommonModule } from "@angular/common";
-import { Component, Input, OnChanges, OnInit, SimpleChanges } from "@angular/core";
+import {
+  ChangeDetectorRef,
+  Component,
+  effect,
+  inject,
+  Input,
+  OnChanges,
+  OnInit,
+  SimpleChanges,
+} from "@angular/core";
 
 import { JslibModule } from "@bitwarden/angular/jslib.module";
 import { EventCollectionService, EventType } from "@bitwarden/common/dirt/event-logs";
@@ -20,6 +29,7 @@ import {
   TypographyModule,
   CheckboxModule,
   ColorPasswordModule,
+  showPasswordsByDefault,
 } from "@bitwarden/components";
 
 import { VaultAutosizeReadOnlyTextArea } from "../../directives/readonly-textarea.directive";
@@ -57,11 +67,23 @@ export class CustomFieldV2Component implements OnInit, OnChanges {
    * Indicates whether the hidden field's character count should be shown
    */
   showHiddenValueCountFields: number[] = [];
+  private hiddenTouched = false;
+  private readonly passwordsVisible = showPasswordsByDefault();
+  private readonly changeDetector = inject(ChangeDetectorRef);
 
   constructor(
     private i18nService: I18nService,
     private eventCollectionService: EventCollectionService,
-  ) {}
+  ) {
+    effect(() => {
+      const show = this.passwordsVisible();
+      if (this.hiddenTouched || this.cipher == null) {
+        return;
+      }
+      this.revealedHiddenFields = this.defaultHiddenIndexes(show);
+      this.changeDetector.markForCheck();
+    });
+  }
 
   ngOnInit(): void {
     this.fieldOptions = this.getLinkedFieldsOptionsForCipher();
@@ -69,7 +91,8 @@ export class CustomFieldV2Component implements OnInit, OnChanges {
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes["cipher"]) {
-      this.revealedHiddenFields = [];
+      this.hiddenTouched = false;
+      this.revealedHiddenFields = this.defaultHiddenIndexes(this.passwordsVisible());
       this.fieldOptions = this.getLinkedFieldsOptionsForCipher();
     }
   }
@@ -101,6 +124,7 @@ export class CustomFieldV2Component implements OnInit, OnChanges {
   }
 
   async toggleHiddenField(hiddenFieldVisible: boolean, index: number) {
+    this.hiddenTouched = true;
     if (hiddenFieldVisible) {
       this.revealedHiddenFields.push(index);
     } else {
@@ -124,6 +148,15 @@ export class CustomFieldV2Component implements OnInit, OnChanges {
       false,
       this.cipher.organizationId,
     );
+  }
+
+  private defaultHiddenIndexes(show: boolean): number[] {
+    if (!show || this.cipher?.fields == null) {
+      return [];
+    }
+    return this.cipher.fields
+      .map((field, index) => (field.type === FieldType.Hidden ? index : -1))
+      .filter((index) => index >= 0);
   }
 
   private getLinkedFieldsOptionsForCipher() {

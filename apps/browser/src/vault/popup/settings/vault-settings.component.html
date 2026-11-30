@@ -5,6 +5,21 @@
     </ng-container>
   </popup-header>
 
+  <form [formGroup]="form">
+    <bit-card class="tw-mb-4">
+      <bit-form-control disableMargin>
+        <input
+          type="checkbox"
+          bitCheckbox
+          formControlName="showPasswordsByDefault"
+          data-testid="show-passwords-by-default"
+          [attr.data-saved]="preferenceSaved"
+        />
+        <bit-label>{{ "showPasswordsByDefault" | i18n }}</bit-label>
+      </bit-form-control>
+    </bit-card>
+  </form>
+
   <bit-item-group>
     <bit-item>
       <a bit-item-content routerLink="/folders">

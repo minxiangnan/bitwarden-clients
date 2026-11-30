@@ -45,7 +45,7 @@
                 [value]="field.value ?? ''"
                 aria-readonly="true"
                 [attr.aria-label]="emptyFieldAriaLabel(field)"
-                class="tw-font-mono"
+                class="tw-font-mono zh-secret-text"
               />
             }
             <!-- `type="password"` is only available for inputs, but textarea should show the entire field when visible. -->
@@ -56,7 +56,7 @@
                 type="password"
                 [value]="field.value ?? ''"
                 aria-readonly="true"
-                class="tw-font-mono"
+                class="tw-font-mono zh-secret-text"
                 vaultAutosizeReadOnlyTextArea
               ></textarea>
             }
@@ -83,6 +83,7 @@
                 type="button"
                 bitIconButton
                 bitPasswordInputToggle
+                [toggled]="revealedHiddenFields.includes(i)"
                 (toggledChange)="toggleHiddenField($event, i)"
               ></button>
             }

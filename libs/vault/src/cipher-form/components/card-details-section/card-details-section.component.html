@@ -17,13 +17,14 @@
         bitInput
         formControlName="number"
         type="password"
-        class="tw-font-mono"
+        class="tw-font-mono zh-secret-text"
       />
       <button
         type="button"
         bitIconButton
         bitSuffix
         bitPasswordInputToggle
+        [revealWithVaultSetting]="true"
         data-testid="visibility-for-card-number"
         (toggledChange)="logCardEvent($event, EventType.Cipher_ClientToggledCardNumberVisible)"
       ></button>
@@ -56,12 +57,19 @@
 
     <bit-form-field disableMargin>
       <bit-label>{{ "securityCode" | i18n }}</bit-label>
-      <input id="cardCode" bitInput formControlName="code" type="password" class="tw-font-mono" />
+      <input
+        id="cardCode"
+        bitInput
+        formControlName="code"
+        type="password"
+        class="tw-font-mono zh-secret-text"
+      />
       <button
         type="button"
         bitIconButton
         bitSuffix
         bitPasswordInputToggle
+        [revealWithVaultSetting]="true"
         data-testid="visibility-for-card-code"
         (toggledChange)="logCardEvent($event, EventType.Cipher_ClientToggledCardCodeVisible)"
       ></button>

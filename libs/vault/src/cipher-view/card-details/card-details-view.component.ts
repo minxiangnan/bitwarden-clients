@@ -1,7 +1,15 @@
 // FIXME: Update this file to be type safe and remove this and next line
 // @ts-strict-ignore
 import { CommonModule } from "@angular/common";
-import { Component, Input, OnChanges, SimpleChanges } from "@angular/core";
+import {
+  ChangeDetectorRef,
+  Component,
+  effect,
+  inject,
+  Input,
+  OnChanges,
+  SimpleChanges,
+} from "@angular/core";
 
 import { JslibModule } from "@bitwarden/angular/jslib.module";
 import { EventCollectionService, EventType } from "@bitwarden/common/dirt/event-logs";
@@ -12,6 +20,7 @@ import {
   TypographyModule,
   FormFieldModule,
   IconButtonModule,
+  showPasswordsByDefault,
 } from "@bitwarden/components";
 
 import { CreditCardNumberPipe } from "../../pipes/credit-card-number.pipe";
@@ -41,11 +50,26 @@ export class CardDetailsComponent implements OnChanges {
 
   revealCardNumber: boolean = false;
   revealCardCode: boolean = false;
+  private numberTouched = false;
+  private codeTouched = false;
+  private readonly passwordsVisible = showPasswordsByDefault();
+  private readonly changeDetector = inject(ChangeDetectorRef);
 
   constructor(
     private i18nService: I18nService,
     private eventCollectionService: EventCollectionService,
-  ) {}
+  ) {
+    effect(() => {
+      const show = this.passwordsVisible();
+      if (!this.numberTouched) {
+        this.revealCardNumber = show;
+      }
+      if (!this.codeTouched) {
+        this.revealCardCode = show;
+      }
+      this.changeDetector.markForCheck();
+    });
+  }
 
   get card() {
     return this.cipher.card;
@@ -53,8 +77,10 @@ export class CardDetailsComponent implements OnChanges {
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes["cipher"]) {
-      this.revealCardNumber = false;
-      this.revealCardCode = false;
+      this.numberTouched = false;
+      this.codeTouched = false;
+      this.revealCardNumber = this.passwordsVisible();
+      this.revealCardCode = this.passwordsVisible();
     }
   }
 
@@ -67,8 +93,10 @@ export class CardDetailsComponent implements OnChanges {
 
   async logCardEvent(conditional: boolean, event: EventType) {
     if (event === EventType.Cipher_ClientToggledCardNumberVisible) {
+      this.numberTouched = true;
       this.revealCardNumber = conditional;
     } else if (event === EventType.Cipher_ClientToggledCardCodeVisible) {
+      this.codeTouched = true;
       this.revealCardCode = conditional;
     }
     if (conditional) {
