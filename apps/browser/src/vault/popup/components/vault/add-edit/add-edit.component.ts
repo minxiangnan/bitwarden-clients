@@ -479,6 +479,11 @@ export class AddEditComponent implements OnInit, OnDestroy {
         editing && source != null
           ? await this.cipherService.updateWithServer(cipher, userId)
           : await this.cipherService.createWithServer(cipher, userId);
+      this.toastService.showToast({
+        variant: "success",
+        title: null,
+        message: this.i18nService.t(editing && source != null ? "editedItem" : "addedItem"),
+      });
       await this.onCipherSaved(saved);
     } catch (error) {
       this.toastService.showToast({

@@ -275,6 +275,9 @@ export class AuthenticatorService {
         ),
       )
       .subscribe(({ userId, views }) => {
+        if (!Array.isArray(views)) {
+          return;
+        }
         void this.recompose(userId, views);
       });
   }
@@ -438,7 +441,7 @@ export class AuthenticatorService {
    * when the login id is known. Does not delete the authenticator entry.
    */
   /** Stores an otpauth URI on the login and updates a hidden standalone row when one exists. */
-  async setLoginTotp(cipherId: string, otpauth: string): Promise<void> {
+  async setLoginTotp(cipherId: string, otpauth: string): Promise<Date | null> {
     const userId = await this.requireUserId();
     this.assertOnline();
     const material = materialFromLogin({
@@ -449,7 +452,7 @@ export class AuthenticatorService {
       host: "",
     });
     if (!material) {
-      return;
+      return null;
     }
     const draft: AuthenticatorDraft = {
       name: material.name,
@@ -463,7 +466,7 @@ export class AuthenticatorService {
       kind: material.kind,
       counter: material.counter,
     };
-    await this.writeLoginTotp(cipherId, draft, userId);
+    const saved = await this.writeLoginTotp(cipherId, draft, userId);
     try {
       await this.alignShadow(cipherId, draft, userId);
     } catch (error) {
@@ -474,13 +477,14 @@ export class AuthenticatorService {
     } catch (error) {
       this.logService.error(error);
     }
+    return saved?.revisionDate ?? null;
   }
 
   async detachLoginTotp(
     totp: string,
     cipherId: string | null,
     label?: { name: string; issuer: string },
-  ): Promise<void> {
+  ): Promise<Date | null> {
     const userId = await this.requireUserId();
     this.assertOnline();
     const material = materialFromLogin({
@@ -491,11 +495,12 @@ export class AuthenticatorService {
       host: "",
     });
     if (!material) {
-      if (cipherId) {
-        await this.clearLoginTotp(cipherId, userId);
-        await this.refresh(userId);
+      if (!cipherId) {
+        return null;
       }
-      return;
+      const cleared = await this.clearLoginTotp(cipherId, userId);
+      await this.refresh(userId);
+      return cleared?.revisionDate ?? null;
     }
     const shadow = (this.rawEntries ?? []).find((entry) => {
       if (isGroupCatalog(entry) || entry.undecryptable || entry.deletedAt) {
@@ -530,14 +535,13 @@ export class AuthenticatorService {
         host: "",
       });
     }
-    if (cipherId) {
-      await this.clearLoginTotp(cipherId, userId);
-    }
+    const cleared = cipherId ? await this.clearLoginTotp(cipherId, userId) : null;
     try {
       await this.refresh(userId);
     } catch (error) {
       this.logService.error(error);
     }
+    return cleared?.revisionDate ?? null;
   }
 
   private async saveLoginBacked(
@@ -574,8 +578,8 @@ export class AuthenticatorService {
     await this.applyStamps(userId, logins);
   }
 
-  private async recompose(userId: UserId, ciphers: CipherView[]): Promise<void> {
-    if (this.rawEntries == null || this.stamping) {
+  private async recompose(userId: UserId, ciphers: CipherView[] | null): Promise<void> {
+    if (this.rawEntries == null || this.stamping || !Array.isArray(ciphers)) {
       return;
     }
     const status = this.stateSubject.value.status;
@@ -704,11 +708,11 @@ export class AuthenticatorService {
     cipherId: string,
     draft: AuthenticatorDraft,
     userId: UserId,
-  ): Promise<void> {
+  ): Promise<CipherView | null> {
     const stored = await this.cipherService.get(cipherId, userId);
     const view = await this.cipherService.decrypt(stored, userId);
     if (view.login == null) {
-      return;
+      return null;
     }
     view.login.totp = toOtpAuthUri({
       name: draft.name.trim() || view.login.username || view.name || "TOTP",
@@ -720,17 +724,17 @@ export class AuthenticatorService {
       kind: draft.kind,
       counter: draft.counter,
     });
-    await this.cipherService.updateWithServer(view, userId);
+    return await this.cipherService.updateWithServer(view, userId);
   }
 
-  private async clearLoginTotp(cipherId: string, userId: UserId): Promise<void> {
+  private async clearLoginTotp(cipherId: string, userId: UserId): Promise<CipherView | null> {
     const stored = await this.cipherService.get(cipherId, userId);
     const view = await this.cipherService.decrypt(stored, userId);
     if (view.login == null || !view.login.totp) {
-      return;
+      return null;
     }
     view.login.totp = "";
-    await this.cipherService.updateWithServer(view, userId);
+    return await this.cipherService.updateWithServer(view, userId);
   }
 
   async remove(id: string): Promise<void> {

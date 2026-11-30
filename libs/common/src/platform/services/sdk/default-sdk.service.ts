@@ -55,6 +55,7 @@ import {
   toSdkDevice,
   UserNotLoggedInError,
 } from "../../abstractions/sdk/sdk.service";
+import { semverClientVersion } from "../../misc/client-version";
 import { compareValues } from "../../misc/compare-values";
 import { Rc } from "../../misc/reference-counting/rc";
 import { StateProvider } from "../../state";
@@ -354,7 +355,9 @@ export class DefaultSdkService implements SdkService {
       identityUrl: env.getIdentityUrl(),
       deviceType: toSdkDevice(this.platformUtilsService.getDevice()),
       deviceIdentifier: await this.appIdService.getAppId(),
-      bitwardenClientVersion: await this.platformUtilsService.getApplicationVersionNumber(),
+      bitwardenClientVersion: semverClientVersion(
+        await this.platformUtilsService.getApplicationVersionNumber(),
+      ),
       userAgent: this.userAgent ?? navigator.userAgent,
     };
   }

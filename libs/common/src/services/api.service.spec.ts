@@ -24,6 +24,7 @@ import { LogService } from "../platform/abstractions/log.service";
 import { PlatformUtilsService } from "../platform/abstractions/platform-utils.service";
 
 import { InsecureUrlNotAllowedError } from "./api-errors";
+import { PasswordTokenRequest } from "../auth/models/request/identity-token/password-token.request";
 import { ApiService, EventUploadBatchSize, HttpOperations } from "./api.service";
 
 describe("ApiService", () => {
@@ -403,6 +404,32 @@ describe("ApiService", () => {
       async () => await sut.send("GET", "/something", null, true, true, null),
     ).rejects.toThrow(InsecureUrlNotAllowedError);
     expect(nativeFetch).not.toHaveBeenCalled();
+  });
+
+  it("sends a three-part client version on the identity token request", async () => {
+    environmentService.environment$ = of({
+      getIdentityUrl: () => "http://127.0.0.1:8225/identity",
+    } satisfies Partial<Environment> as Environment);
+    platformUtilsService.getClientType.mockReturnValue("browser");
+    platformUtilsService.getApplicationVersionNumber.mockResolvedValue("2026.11.30.16");
+    platformUtilsService.packageType.mockResolvedValue(null);
+
+    const nativeFetch = jest.fn<Promise<Response>, [request: Request]>();
+    nativeFetch.mockResolvedValue({
+      status: 400,
+      json: () => Promise.resolve({ ErrorModel: { Message: "rejected" } }),
+      headers: new Headers({ "content-type": "application/json" }),
+    } satisfies Partial<Response> as Response);
+    sut.nativeFetch = nativeFetch;
+
+    await expect(
+      sut.postIdentityToken(new PasswordTokenRequest("a@b.c", "hash", null)),
+    ).rejects.toBeTruthy();
+
+    const request = nativeFetch.mock.calls[0][0];
+    expect(request.url).toBe("http://127.0.0.1:8225/identity/connect/token");
+    expect(request.headers.get("Bitwarden-Client-Version")).toBe("2026.11.30");
+    expect(request.headers.get("Bitwarden-Client-Name")).toBe("browser");
   });
 
   it("allows http to loopback and still rejects other http hosts", async () => {

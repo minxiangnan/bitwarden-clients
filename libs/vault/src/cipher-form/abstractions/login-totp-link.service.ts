@@ -54,15 +54,18 @@ export abstract class LoginTotpLinkService {
     siteName: string,
   ): { otpauth: string } | { error: "invalid" };
 
-  /** Writes `login.totp` now so the authenticator tab updates before the form is saved. */
-  abstract apply(otpauth: string, cipherId: string): Promise<void>;
+  /**
+   * Writes `login.totp` now so the authenticator tab updates before the form is saved.
+   * Returns the cipher revision the server stored, so the open form can save other fields.
+   */
+  abstract apply(otpauth: string, cipherId: string): Promise<Date | null>;
 
-  /** Keeps the authenticator entry and clears the login secret. */
+  /** Keeps the authenticator entry and clears the login secret. Returns the new cipher revision. */
   abstract detach(
     totp: string,
     cipherId: string | null,
     label: { name: string; issuer: string },
-  ): Promise<void>;
+  ): Promise<Date | null>;
 
   abstract openAuthenticator(entryId: string): void;
 
