@@ -1414,7 +1414,7 @@
     "description": "Prompt asking the user if they want to save their login details."
   },
   "updateLogin": {
-    "message": "更新现有的登录",
+    "message": "更新密码",
     "description": "Prompt asking the user if they want to update an existing login entry."
   },
   "loginSaveSuccess": {
@@ -1487,7 +1487,7 @@
     "message": "要在 Bitwarden 中更新此密码吗？"
   },
   "notificationChangeSave": {
-    "message": "更新"
+    "message": "更新密码"
   },
   "notificationUpdateConfirm": {
     "message": "确认更新"

@@ -226,6 +226,12 @@ export class OverlayNotificationsBackground implements OverlayNotificationsBackg
     if (!formData.password && !formData.newPassword) {
       return;
     }
+    // Submit, Enter, and a button click already hold the values. Open the prompt
+    // now. The 1.5s timer is only for a password that was typed and then left.
+    if (message.committed) {
+      void this.setupNotificationInitTrigger(tabId, "", formData);
+      return;
+    }
     this.notificationFallbackTimeout = setTimeout(() => {
       const modifyLoginData = this.modifyLoginCipherFormData.get(tabId);
       if (modifyLoginData) {
@@ -555,13 +561,32 @@ export class OverlayNotificationsBackground implements OverlayNotificationsBackg
     requestId: chrome.webRequest.WebRequestDetails["requestId"],
     modifyLoginData: ModifyLoginCipherFormData,
   ) => {
-    const handleWebNavigationOnCompleted = async () => {
-      chrome.webNavigation.onCompleted.removeListener(handleWebNavigationOnCompleted);
-      const tab = await BrowserApi.getTab(tabId);
-      if (tab) {
-        await this.processNotifications(requestId, modifyLoginData, tab);
+    let opened = false;
+    const openWhenReady = async () => {
+      if (opened) {
+        return;
       }
+      const tab = await BrowserApi.getTab(tabId);
+      if (!tab) {
+        opened = true;
+        chrome.webNavigation.onCompleted.removeListener(handleWebNavigationOnCompleted);
+        globalThis.clearTimeout(fallback);
+        return;
+      }
+      opened = true;
+      chrome.webNavigation.onCompleted.removeListener(handleWebNavigationOnCompleted);
+      globalThis.clearTimeout(fallback);
+      await this.processNotifications(requestId, modifyLoginData, tab);
     };
+    const handleWebNavigationOnCompleted = () => {
+      void openWhenReady();
+    };
+    // A fast navigation can finish before this listener exists. The timer still
+    // opens the bar on the page that is current then, instead of waiting on the
+    // autofill poll.
+    const fallback = globalThis.setTimeout(() => {
+      void openWhenReady();
+    }, 300);
     chrome.webNavigation.onCompleted.addListener(handleWebNavigationOnCompleted);
   };
 

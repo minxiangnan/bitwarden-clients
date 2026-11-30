@@ -85,9 +85,19 @@ function field(block, name) {
 }
 
 function kinds(block) {
-  return [...block.matchAll(/kind: "([^"]+)"|step\(\s*"([^"]+)"/g)].map(
+  const found = [...block.matchAll(/kind: "([^"]+)"|step\(\s*"([^"]+)"/g)].map(
     (match) => match[1] || match[2],
   );
+  if (found.length > 0) {
+    return found;
+  }
+  if (/\bcombined\(/.test(block) || /steps:\s*(?:googleForm|microsoftForm)/.test(block)) {
+    return ["combined"];
+  }
+  if (/\bsplit\(/.test(block)) {
+    return ["username-step", "password-step"];
+  }
+  return found;
 }
 
 function fillFor(kindList, basic) {
@@ -100,6 +110,17 @@ function fillFor(kindList, basic) {
   return "Pass";
 }
 
+function promptFor(kindList, basic) {
+  if (basic) {
+    return { save: "Unavailable", update: "Unavailable" };
+  }
+  const hasPassword = kindList.some((kind) => kind === "combined" || kind === "password-step");
+  if (!hasPassword) {
+    return { save: "Password step", update: "Password step" };
+  }
+  return { save: "Pass", update: "Pass" };
+}
+
 const rows = [];
 
 for (const block of blocks(commonSrc)) {
@@ -107,12 +128,14 @@ for (const block of blocks(commonSrc)) {
   if (!site || !commonCategory[site]) {
     continue;
   }
+  const prompt = promptFor(kinds(block), false);
   rows.push({
     site,
     category: commonCategory[site],
     icon: "Pass",
     fill: fillFor(kinds(block), false),
-    save: "Pass",
+    save: prompt.save,
+    update: prompt.update,
     evidence: field(block, "evidence"),
     note: "",
   });
@@ -124,12 +147,14 @@ for (const block of blocks(extendedSrc)) {
   if (!site || !category || category === "HTTP basic auth") {
     continue;
   }
+  const prompt = promptFor(kinds(block), false);
   rows.push({
     site,
     category,
     icon: "Pass",
     fill: fillFor(kinds(block), false),
-    save: "Pass",
+    save: prompt.save,
+    update: prompt.update,
     evidence: field(block, "evidence"),
     note: field(block, "note"),
   });
@@ -151,23 +176,97 @@ for (const site of basicNames) {
     icon: "Unavailable",
     fill: "Challenge, one eligible login",
     save: "Unavailable",
+    update: "Unavailable",
     evidence: "fixture",
     note: "Native browser dialog. No HTML input, so the inline key is not drawn.",
   });
 }
 
 const extras = [
-  ["GitHub", "Cloud and DevOps", "Pass", "Pass", "Pass", "live", "login and password captured from github.com/login."],
-  ["GitLab", "Cloud and DevOps", "Pass", "Pass", "Pass", "fixture", "gitlab.com was behind a challenge during this run. Field names match the self-hosted row."],
-  ["Tencent sub-account with s_url", "Cloud and DevOps", "Pass", "Pass", "Pass", "live", "Same sub-account fields as the page without s_url."],
-  ["Tencent sub-account password still type=text", "Cloud and DevOps", "Pass", "Pass", "Pass", "live", "Placeholder 请输入登录密码 before the type flips."],
-  ["Generic two-step login", "Identity", "Pass", "Pass", "Pass", "fixture", ""],
-  ["Generic iframe login", "Self-hosted admin", "Pass", "Pass", "Pass", "fixture", "Trigger script is all_frames in both manifests."],
-  ["Open shadow DOM, including a late attach", "Self-hosted admin", "Pass", "Pass", "Pass", "fixture", "A closed shadow root is still not visible."],
-  ["确认密码", "Identity", "No login key", "Not the fill target", "—", "fixture", "Negative check. A confirm-password box is not the login password."],
+  [
+    "GitHub",
+    "Cloud and DevOps",
+    "Pass",
+    "Pass",
+    "Pass",
+    "Pass",
+    "live",
+    "login and password captured from github.com/login.",
+  ],
+  [
+    "GitLab",
+    "Cloud and DevOps",
+    "Pass",
+    "Pass",
+    "Pass",
+    "Pass",
+    "fixture",
+    "gitlab.com was behind a challenge during this run. Field names match the self-hosted row.",
+  ],
+  [
+    "Tencent sub-account with s_url",
+    "Cloud and DevOps",
+    "Pass",
+    "Pass",
+    "Pass",
+    "Pass",
+    "live",
+    "Same sub-account fields as the page without s_url.",
+  ],
+  [
+    "Tencent sub-account password still type=text",
+    "Cloud and DevOps",
+    "Pass",
+    "Pass",
+    "Pass",
+    "Pass",
+    "live",
+    "Placeholder 请输入登录密码 before the type flips. The save prompt reads that text box.",
+  ],
+  ["Generic two-step login", "Identity", "Pass", "Pass", "Pass", "Pass", "fixture", ""],
+  [
+    "Generic iframe login",
+    "Self-hosted admin",
+    "Pass",
+    "Pass",
+    "Pass",
+    "Pass",
+    "fixture",
+    "Trigger script is all_frames in both manifests. The bar is drawn in the top frame.",
+  ],
+  [
+    "Open shadow DOM, including a late attach",
+    "Self-hosted admin",
+    "Pass",
+    "Pass",
+    "Pass",
+    "Pass",
+    "fixture",
+    "A closed shadow root is still not visible.",
+  ],
+  [
+    "Change password (old / new / confirm)",
+    "Identity",
+    "—",
+    "—",
+    "—",
+    "Pass",
+    "fixture",
+    "Update lists the logins whose current password is the old one. Otherwise every login with a different password can be picked.",
+  ],
+  [
+    "确认密码",
+    "Identity",
+    "No login key",
+    "Not the fill target",
+    "—",
+    "—",
+    "fixture",
+    "Negative check. A confirm-password box is not the login password.",
+  ],
 ];
-for (const [site, category, icon, fill, save, evidence, note] of extras) {
-  rows.push({ site, category, icon, fill, save, evidence, note });
+for (const [site, category, icon, fill, save, update, evidence, note] of extras) {
+  rows.push({ site, category, icon, fill, save, update, evidence, note });
 }
 
 const order = [
@@ -195,26 +294,39 @@ function csvCell(value) {
 }
 
 function rowCsv(row) {
-  return [row.site, row.category, row.icon, row.fill, row.save, row.evidence, row.note]
+  return [row.site, row.category, row.icon, row.fill, row.save, row.update, row.evidence, row.note]
     .map(csvCell)
     .join(",");
 }
-const csvBody = ["Site,Category,Icon,Fill,Save/update,Evidence,Note", ...rows.map(rowCsv)].join(
-  "\n",
-);
+const csvBody = [
+  "Site,Category,Icon,Fill,Save on first login,Update on changed password,Evidence,Note",
+  ...rows.map(rowCsv),
+].join("\n");
 writeFileSync(join(root, "docs/zh-authenticator-login-matrix.csv"), `${csvBody}\n`);
 
 const live = rows.filter((row) => row.evidence === "live").length;
 const lines = [];
 lines.push("# 登录页回归矩阵");
 lines.push("");
-lines.push(`共 ${rows.length} 行。其中 ${live} 行的字段来自这次或上一版实际打开的页面，其余是夹具。`);
+lines.push(
+  `共 ${rows.length} 行。其中 ${live} 行的字段来自这次或上一版实际打开的页面，其余是夹具。`,
+);
 lines.push("");
-lines.push("钥匙、填充和保存提示都在单元测试里断言。`live` 表示测试用的是抓到的真实字段。扩展未登录时不会画橙色钥匙，所以这些行不是钥匙截图。");
+lines.push(
+  "钥匙、填充、首次保存和改密更新都在单元测试里断言。`live` 表示测试用的是抓到的真实字段。扩展未登录时不会画橙色钥匙，所以这些行不是钥匙截图。",
+);
 lines.push("");
-lines.push("用户名这一步还没有密码框时，邮箱类型、`autocomplete=username/email`、单独的手机号或账号提示，以及页面上唯一的非搜索输入，都会挂上钥匙。页面上已经有密码框时，靠近密码的那个文本框是填充目标；旁边的账号或租户框有自己的钥匙，但不会被当成第二个用户名。验证码（含「验证码」和 `one-time-code`）和搜索框不是登录框。");
+lines.push(
+  "「首次保存」是这个用户名还没有登录项时出现「保存」。「改密更新」是同一网站、同一用户名、密码不同时出现「更新密码」。密码在点提交、点按钮或按回车时立刻读走，不等 2 秒轮询。页面马上跳走或把表单从页面里删掉，用的也是这一下读到的值。只有用户名、还没有密码框的步骤写成 Password step：用户名先记下，密码那一步再提示。",
+);
 lines.push("");
-lines.push("HTTP 基本认证是浏览器自己的对话框，页面里没有输入框，行内钥匙无法画上去。扩展仍可通过 `webRequest.onAuthRequired` 回答挑战：恰好一条登录项匹配，每条网址都选了明确的匹配方式，没有主密码二次验证，并且全局或该登录项打开了 HTTP 身份验证。这种对话框不会走页面上的保存或更新提示。");
+lines.push(
+  "用户名这一步还没有密码框时，邮箱类型、`autocomplete=username/email`、单独的手机号或账号提示，以及页面上唯一的非搜索输入，都会挂上钥匙。页面上已经有密码框时，靠近密码的那个文本框是填充目标；旁边的账号或租户框有自己的钥匙，但不会被当成第二个用户名。验证码（含「验证码」和 `one-time-code`）和搜索框不是登录框。",
+);
+lines.push("");
+lines.push(
+  "HTTP 基本认证是浏览器自己的对话框，页面里没有输入框，行内钥匙无法画上去。扩展仍可通过 `webRequest.onAuthRequired` 回答挑战：恰好一条登录项匹配，每条网址都选了明确的匹配方式，没有主密码二次验证，并且全局或该登录项打开了 HTTP 身份验证。这种对话框不会走页面上的保存或更新提示。",
+);
 lines.push("");
 for (const category of order) {
   const group = rows.filter((row) => row.category === category);
@@ -223,12 +335,14 @@ for (const category of order) {
   }
   lines.push(`## ${category}`);
   lines.push("");
-  lines.push("| Site | Icon | Fill | Save/update | Evidence | Note |");
-  lines.push("| --- | --- | --- | --- | --- | --- |");
+  lines.push(
+    "| Site | Icon | Fill | Save on first login | Update on changed password | Evidence | Note |",
+  );
+  lines.push("| --- | --- | --- | --- | --- | --- | --- |");
   for (const row of group) {
     const note = row.note.replace(/\|/g, "/");
     lines.push(
-      `| ${row.site} | ${row.icon} | ${row.fill} | ${row.save} | ${row.evidence} | ${note} |`,
+      `| ${row.site} | ${row.icon} | ${row.fill} | ${row.save} | ${row.update} | ${row.evidence} | ${note} |`,
     );
   }
   lines.push("");

@@ -66,13 +66,13 @@ import {
 import { CollectionView } from "../content/components/common-types";
 import { NotificationType } from "../enums/notification-type.enum";
 import { Fido2Background } from "../fido2/background/abstractions/fido2.background";
-import { decideLoginPrompt, passwordToStore } from "../utils/login-prompt";
 import { AutofillService } from "../services/abstractions/autofill.service";
 import {
   CipherUse,
   FillCipherPolicy,
   SaveCandidate,
 } from "../services/abstractions/fill-cipher-policy";
+import { decideLoginPrompt, passwordToStore } from "../utils/login-prompt";
 
 import {
   AddChangePasswordNotificationQueueMessage,
@@ -762,11 +762,7 @@ export default class NotificationBackground {
       return true;
     }
 
-    const ciphersForURL: CipherView[] = await this.fillCipherPolicy.ciphersForUrl(
-      data.uri,
-      activeUserId,
-      CipherUse.SavePrompt,
-    );
+    const ciphersForURL = await this.ciphersForSavePrompt(data.uri, activeUserId, data, tab);
 
     const decision = decideLoginPrompt({
       ciphers: ciphersForURL,
@@ -801,6 +797,60 @@ export default class NotificationBackground {
     await this.pushChangePasswordToQueue(decision.cipherIds, loginDomain, decision.password, tab);
     this.rememberOfferedLogin(tab, usernameFieldValue ?? "", decision.password, "update");
     return true;
+  }
+
+  /**
+   * The vault list decrypt is the same work the popup skeleton waits on. A save
+   * prompt must not sit behind that forever. When the list is already decrypted
+   * this returns immediately. When it is not, the prompt opens from what we
+   * have and is corrected once the list arrives.
+   */
+  private savePromptRetry = new Set<number>();
+
+  private async ciphersForSavePrompt(
+    uri: string,
+    userId: UserId,
+    data: ModifyLoginCipherFormData,
+    tab: chrome.tabs.Tab,
+  ): Promise<CipherView[]> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const pending = Promise.resolve(
+      this.fillCipherPolicy.ciphersForUrl(uri, userId, CipherUse.SavePrompt),
+    )
+      .then((ciphers) => ciphers ?? [])
+      .catch(() => [] as CipherView[]);
+    const timed = new Promise<CipherView[] | null>((resolve) => {
+      timer = setTimeout(() => resolve(null), 1500);
+    });
+    try {
+      const first = await Promise.race([pending, timed]);
+      if (first != null) {
+        return first;
+      }
+    } finally {
+      if (timer != null) {
+        clearTimeout(timer);
+      }
+    }
+
+    const tabId = tab.id;
+    if (tabId != null && !this.savePromptRetry.has(tabId)) {
+      this.savePromptRetry.add(tabId);
+      void pending.then(async (ciphers) => {
+        try {
+          if (ciphers.length === 0) {
+            return;
+          }
+          const prompted = await this.triggerCipherNotification(data, tab);
+          if (!prompted) {
+            void BrowserApi.tabSendMessage(tab, { command: "closeNotificationBar" });
+          }
+        } finally {
+          this.savePromptRetry.delete(tabId);
+        }
+      });
+    }
+    return [];
   }
 
   /**
