@@ -9728,7 +9728,10 @@
     "message": "New version"
   },
   "authenticatorUpdateDownload": {
-    "message": "Download"
+    "message": "Update now"
+  },
+  "authenticatorUpdateLater": {
+    "message": "Later"
   },
   "authenticatorNewVersion": {
     "message": "New"

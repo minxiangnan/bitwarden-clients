@@ -19,14 +19,42 @@
         </div>
       </div>
       @if (current.notes) {
-        <p class="tw-m-0 tw-text-sm tw-leading-5 tw-text-main" data-testid="check-update-notes">
+        <div data-zh-update-notes data-testid="check-update-notes" tabindex="0">
           {{ current.notes }}
+        </div>
+      }
+    } @else {
+      <div data-testid="check-update-current" data-zh-update-versions>
+        <div>
+          <p class="tw-m-0 tw-text-sm tw-font-semibold tw-text-main">
+            {{ "authenticatorUpToDate" | i18n }}
+          </p>
+          <p class="tw-mb-0 tw-mt-1 tw-text-xs tw-text-muted">{{ releaseVersion }}</p>
+        </div>
+      </div>
+      @if (failed()) {
+        <p class="tw-m-0 tw-text-xs tw-text-muted" data-testid="check-update-failed">
+          {{ "authenticatorUpdateFailed" | i18n }}
         </p>
       }
+    }
+  </div>
+
+  <popup-footer slot="footer">
+    @if (notice(); as current) {
+      <button
+        bitButton
+        type="button"
+        buttonType="secondary"
+        data-testid="check-update-later"
+        (click)="back()"
+      >
+        {{ "authenticatorUpdateLater" | i18n }}
+      </button>
       <a
         bitButton
         buttonType="primary"
-        class="tw-self-start"
+        slot="end"
         data-testid="check-update-download"
         [href]="current.releaseUrl"
         target="_blank"
@@ -36,17 +64,11 @@
         {{ "authenticatorUpdateDownload" | i18n }}
       </a>
     } @else {
-      <div data-testid="check-update-current">
-        <p class="tw-m-0 tw-text-sm tw-font-semibold tw-text-main">
-          {{ "authenticatorUpToDate" | i18n }}
-        </p>
-        <p class="tw-mb-0 tw-mt-1 tw-text-xs tw-text-muted">{{ releaseVersion }}</p>
-      </div>
       <button
         bitButton
         type="button"
         buttonType="primary"
-        class="tw-self-start"
+        slot="end"
         data-testid="check-update-now"
         [disabled]="checking()"
         [loading]="checking()"
@@ -59,11 +81,6 @@
           {{ "authenticatorCheckNow" | i18n }}
         }
       </button>
-      @if (failed()) {
-        <p class="tw-m-0 tw-text-xs tw-text-muted" data-testid="check-update-failed">
-          {{ "authenticatorUpdateFailed" | i18n }}
-        </p>
-      }
     }
-  </div>
+  </popup-footer>
 </popup-page>

@@ -90,9 +90,11 @@ describe("CheckUpdatePageComponent", () => {
     expect(text).toContain(AUTHENTICATOR_RELEASE_VERSION);
     expect(text).toContain("1.4.0");
     expect(text).toContain("短说明");
-    const link = fixture.nativeElement.querySelector(
-      "[data-testid=check-update-download]",
-    ) as HTMLAnchorElement;
+    const footer = fixture.nativeElement.querySelector("popup-footer");
+    const link = footer.querySelector("[data-testid=check-update-download]") as HTMLAnchorElement;
+    const notes = fixture.nativeElement.querySelector("[data-zh-update-notes]");
+    expect(notes.textContent).toContain("短说明");
+    expect(footer.querySelector("[data-testid=check-update-later]")).not.toBeNull();
     expect(link.getAttribute("href")).toBe(
       "https://example.test/releases/tag/v-zh-authenticator-1.4.0",
     );

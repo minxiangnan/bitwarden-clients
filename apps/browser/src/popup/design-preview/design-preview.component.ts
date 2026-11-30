@@ -29,6 +29,7 @@ import { AuthenticatorEntryView } from "../../authenticator/authenticator.models
 import { AuthenticatorGroupsComponent } from "../../authenticator/popup/authenticator-groups.component";
 import { AuthenticatorListComponent } from "../../authenticator/popup/authenticator-list.component";
 import { AuthenticatorService } from "../../authenticator/popup/authenticator.service";
+import { PopupFooterComponent } from "../../platform/popup/layout/popup-footer.component";
 import { PopupHeaderComponent } from "../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../platform/popup/layout/popup-page.component";
 
@@ -148,6 +149,7 @@ function previewAuthenticator(): AuthenticatorService {
   imports: [
     PopupPageComponent,
     PopupHeaderComponent,
+    PopupFooterComponent,
     ButtonModule,
     FormFieldModule,
     IconModule,

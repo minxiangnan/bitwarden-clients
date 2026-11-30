@@ -36,8 +36,13 @@
   --color-primary-600: 194 85 45;
   --color-primary-700: 186 78 41;
   --color-brand-100: #f3dfd4;
+  --color-brand-200: #f0d0c2;
+  --color-brand-400: #e08a6c;
+  --color-brand-500: #c2552d;
   --color-brand-600: #c2552d;
   --color-brand-700: #ba4e29;
+  --color-brand-800: #a44c2b;
+  --color-border-focus: #c2552d;
   --color-black: #2b1e19;
   --color-gray-800: #3b2a22;
   --color-gray-900: #3b2a22;
@@ -72,8 +77,13 @@ html.theme_dark {
   --color-border-base: #5b493e;
   --color-primary-600: 224 138 108;
   --color-primary-700: 224 138 108;
+  --color-brand-200: #f3dfd4;
+  --color-brand-400: #e08a6c;
+  --color-brand-500: #e08a6c;
   --color-brand-600: #e08a6c;
   --color-brand-700: #e08a6c;
+  --color-brand-800: #be765c;
+  --color-border-focus: #e08a6c;
   --color-black: #241812;
   --color-gray-800: #f6ede4;
   --color-gray-900: #f6ede4;
@@ -113,34 +123,49 @@ bit-form-field {
     transform var(--zh-duration) var(--zh-ease);
 }
 
-button[bitbutton]:not([biticonbutton]) {
+:is(button, a)[bitbutton]:not([biticonbutton]) {
   min-height: 36px;
   padding: 8px 14px !important;
   font-size: 14px !important;
   line-height: 20px !important;
   border-radius: 12px !important;
+  text-decoration: none !important;
 }
 
-button[bitbutton][buttontype="primary"]:not([biticonbutton]) {
+:is(button, a)[bitbutton][buttontype="primary"]:not([biticonbutton]) {
   background-color: var(--zh-primary) !important;
   border-color: var(--zh-primary) !important;
   color: var(--zh-on-primary) !important;
   font-weight: 600;
 }
 
-button[bitbutton][buttontype="primary"]:not([biticonbutton]):hover {
+:is(button, a)[bitbutton][buttontype="primary"]:not([biticonbutton]):hover {
   background-color: var(--zh-primary-pressed) !important;
   border-color: var(--zh-primary-pressed) !important;
 }
 
-button[bitbutton][buttontype="secondary"]:not([biticonbutton]) {
+:is(button, a)[bitbutton][buttontype="secondary"]:not([biticonbutton]) {
   background: var(--zh-surface) !important;
   border-color: var(--zh-line) !important;
   color: var(--zh-ink) !important;
 }
 
-button[bitbutton]:not([biticonbutton]):active {
+:is(button, a)[bitbutton]:not([biticonbutton]):active {
   transform: scale(0.98);
+}
+
+popup-footer footer {
+  background: var(--zh-canvas) !important;
+  border-top-color: var(--zh-line) !important;
+}
+
+popup-footer :is(button, a)[bitbutton] {
+  flex-shrink: 0;
+}
+
+popup-footer .tw-h-9 {
+  height: auto !important;
+  min-height: 36px;
 }
 
 button:disabled,
@@ -559,7 +584,7 @@ bit-bottom-navigation button {
 [data-zh-group-row] {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
 
@@ -567,7 +592,7 @@ bit-bottom-navigation button {
   display: flex;
   flex: 1;
   min-width: 0;
-  gap: 8px;
+  gap: 6px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -578,21 +603,32 @@ bit-bottom-navigation button {
 
 [data-zh-group-chip],
 [data-zh-group-edit] {
+  position: relative;
+  box-sizing: border-box;
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
   gap: 4px;
-  min-height: 28px;
-  padding: 4px 10px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0 8px;
   border: 1px solid var(--zh-line);
   border-radius: 999px;
   background: transparent;
   color: var(--zh-ink);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
-  line-height: 1.2;
+  line-height: 16px;
   white-space: nowrap;
   cursor: pointer;
+}
+
+/* The pill is 24px. The hit target stays large enough to tap. */
+[data-zh-group-chip]::before,
+[data-zh-group-edit]::before {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
 }
 
 [data-zh-group-chip][data-empty]:not([data-active]) {
@@ -613,9 +649,15 @@ bit-bottom-navigation button {
 [data-zh-group-chip] [data-zh-group-name],
 [data-zh-group-chip] [data-zh-group-count] {
   color: inherit;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
+  line-height: 16px;
   letter-spacing: 0;
+}
+
+[data-zh-group-chip] [data-zh-group-count] {
+  font-size: 11px;
+  font-weight: 400;
 }
 
 [data-zh-group-name] {
@@ -664,7 +706,7 @@ bit-bottom-navigation button {
   overflow: hidden;
 }
 
-[data-zh-group-row] {
+[data-zh-group-manage] [data-zh-group-row] {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -973,6 +1015,24 @@ bit-bottom-navigation button {
   display: flex;
   align-items: center;
   gap: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--zh-line);
+  border-radius: 12px;
+  background: var(--zh-surface);
+}
+
+[data-zh-update-notes] {
+  max-height: 132px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--zh-line);
+  border-radius: 12px;
+  background: var(--zh-surface);
+  color: var(--zh-ink);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
 }
 
 [data-zh-update-versions] p {
@@ -985,7 +1045,7 @@ bit-bottom-navigation button {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  button[bitbutton]:active {
+  :is(button, a)[bitbutton]:active {
     transform: none;
   }
 }
