@@ -9915,23 +9915,5 @@
   },
   "authenticatorMoveToUngrouped": {
     "message": "Move to Ungrouped"
-  },
-  "authenticatorSelect": {
-    "message": "Select"
-  },
-  "authenticatorSelectDone": {
-    "message": "Done"
-  },
-  "authenticatorMoveSelected": {
-    "message": "Move"
-  },
-  "authenticatorSelectedCount": {
-    "message": "$COUNT$ selected",
-    "placeholders": {
-      "count": {
-        "content": "$1",
-        "example": "3"
-      }
-    }
   }
 }

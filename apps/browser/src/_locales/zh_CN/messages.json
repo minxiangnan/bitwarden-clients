@@ -9915,23 +9915,5 @@
   },
   "authenticatorMoveToUngrouped": {
     "message": "移到未分组"
-  },
-  "authenticatorSelect": {
-    "message": "选择"
-  },
-  "authenticatorSelectDone": {
-    "message": "完成"
-  },
-  "authenticatorMoveSelected": {
-    "message": "移动"
-  },
-  "authenticatorSelectedCount": {
-    "message": "已选 $COUNT$",
-    "placeholders": {
-      "count": {
-        "content": "$1",
-        "example": "3"
-      }
-    }
   }
 }

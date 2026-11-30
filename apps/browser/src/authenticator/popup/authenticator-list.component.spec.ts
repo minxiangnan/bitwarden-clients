@@ -51,6 +51,7 @@ describe("AuthenticatorListComponent", () => {
         secretsWithCipher: new Set<string>(["WQIQ25BRKZYCJVYP"]),
       })),
       writeTotpOrders: jest.fn().mockResolvedValue(undefined),
+      setEntryGroup: jest.fn().mockResolvedValue(undefined),
     };
     TestBed.overrideComponent(AuthenticatorListComponent, {
       set: { imports: [], template: "" },
@@ -136,7 +137,11 @@ describe("AuthenticatorListComponent", () => {
       ["cloud", 0, true],
       ["", 1, false],
     ]);
-    expect(component["shown"]().map((item) => item.id).sort()).toEqual(["loose", "work-row"]);
+    expect(
+      component["shown"]()
+        .map((item) => item.id)
+        .sort(),
+    ).toEqual(["loose", "work-row"]);
 
     component["selectGroup"]("work");
     expect(component["shown"]().map((item) => item.id)).toEqual(["work-row"]);
@@ -211,6 +216,14 @@ describe("AuthenticatorListComponent", () => {
     expect(offsets.get("c")).toBe(80);
     expect(offsets.get("a")).toBe(-40);
     expect(offsets.get("b")).toBe(-40);
+  });
+
+  it("moves one entry to a group from the row menu", async () => {
+    const { fixture, authenticator } = setup();
+
+    await fixture.componentInstance["assignGroup"](entry, "work");
+
+    expect(authenticator.setEntryGroup).toHaveBeenCalledWith(entry, "work");
   });
 
   it("opens the tools page for import and trash", () => {
