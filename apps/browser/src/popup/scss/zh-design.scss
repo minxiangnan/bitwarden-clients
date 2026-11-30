@@ -493,6 +493,14 @@ bit-bottom-navigation button {
   font-variant-numeric: tabular-nums;
 }
 
+[data-zh-group-submenu] {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
 [data-zh-group-empty] {
   padding: 10px 12px;
   color: var(--zh-faint);

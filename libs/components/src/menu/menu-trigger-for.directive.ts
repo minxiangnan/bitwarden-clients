@@ -8,6 +8,7 @@ import {
 } from "@angular/cdk/overlay";
 import { TemplatePortal } from "@angular/cdk/portal";
 import {
+  booleanAttribute,
   Directive,
   ElementRef,
   HostBinding,
@@ -24,7 +25,7 @@ import { filter, skip, take, takeUntil } from "rxjs/operators";
 
 import { TooltipDirective } from "../tooltip/tooltip.directive";
 
-import { MenuPositionIdentifier, defaultPositions } from "./default-positions";
+import { MenuPositionIdentifier, orderedMenuPositions } from "./default-positions";
 import { MenuComponent } from "./menu.component";
 
 /** 16px from every edge; CDK counts overflow from 0 against the narrowed viewport, so start/top cover end/bottom too. */
@@ -61,6 +62,12 @@ export class MenuTriggerForDirective implements OnDestroy {
   /** Preferred opening position. CDK falls back through the remaining positions if the preferred one doesn't fit. */
   readonly menuPosition = input<MenuPositionIdentifier>();
 
+  /** When false, a submenu can sit beside its parent without a backdrop covering that parent. */
+  readonly menuBackdrop = input(true, { transform: booleanAttribute });
+
+  /** Click opens the menu and leaves it open. Used by a parent item that reveals a submenu. */
+  readonly menuKeepOpen = input(false, { transform: booleanAttribute });
+
   private overlayRef: OverlayRef | null = null;
 
   /**
@@ -70,12 +77,7 @@ export class MenuTriggerForDirective implements OnDestroy {
   private readonly hostTooltip = inject(TooltipDirective, { self: true, optional: true });
 
   private get positions(): ConnectedPosition[] {
-    const preferred = this.menuPosition();
-    if (!preferred) {
-      return defaultPositions;
-    }
-    const match = defaultPositions.find((p) => p.id === preferred);
-    return match ? [match, ...defaultPositions.filter((p) => p !== match)] : defaultPositions;
+    return orderedMenuPositions(this.menuPosition());
   }
 
   private get defaultMenuConfig(): OverlayConfig {
@@ -106,7 +108,25 @@ export class MenuTriggerForDirective implements OnDestroy {
   ) {}
 
   @HostListener("click") toggleMenu() {
+    if (this.menuKeepOpen()) {
+      this.open();
+      return;
+    }
     this.isOpen() ? this.destroyMenu() : this.openMenu();
+  }
+
+  /** Opens the menu if it is closed. A second call leaves it open. */
+  open(): void {
+    if (!this.isOpen()) {
+      this.openMenu();
+    }
+  }
+
+  /** Closes the menu if it is open. */
+  close(): void {
+    if (this.isOpen()) {
+      this.destroyMenu();
+    }
   }
 
   /**
@@ -147,7 +167,11 @@ export class MenuTriggerForDirective implements OnDestroy {
           .withViewportMargin(viewportMargin)
       : baseConfig.positionStrategy;
 
-    const config = { ...baseConfig, positionStrategy, hasBackdrop: !event };
+    const config = {
+      ...baseConfig,
+      positionStrategy,
+      hasBackdrop: event ? false : this.menuBackdrop(),
+    };
 
     this.overlayRef = this.overlay.create(config);
 

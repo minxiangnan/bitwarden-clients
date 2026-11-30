@@ -36,10 +36,14 @@ describe("AuthenticatorListComponent", () => {
   } satisfies AuthenticatorEntryView;
 
   function setup() {
-    const state$ = new BehaviorSubject({
-      status: "ready" as const,
+    const state$ = new BehaviorSubject<{
+      status: "ready";
+      entries: AuthenticatorEntryView[];
+      syncedAt: string | null;
+    }>({
+      status: "ready",
       entries: [entry],
-      syncedAt: null as string | null,
+      syncedAt: null,
     });
     const authenticator = {
       state$,
@@ -74,7 +78,7 @@ describe("AuthenticatorListComponent", () => {
       ],
     });
     const fixture = TestBed.createComponent(AuthenticatorListComponent);
-    return { fixture, authenticator };
+    return { fixture, authenticator, state$ };
   }
 
   it("drags the custom-order list after a hold, and turns drag off while searching", () => {
@@ -216,6 +220,38 @@ describe("AuthenticatorListComponent", () => {
     expect(offsets.get("c")).toBe(80);
     expect(offsets.get("a")).toBe(-40);
     expect(offsets.get("b")).toBe(-40);
+  });
+
+  it("leaves the current group out of the move submenu", () => {
+    const { fixture, state$ } = setup();
+    const grouped = { ...entry, notesExtras: { "zh.totp.group": "work" } };
+    state$.next({
+      status: "ready",
+      entries: [
+        grouped,
+        {
+          ...entry,
+          id: "catalog",
+          secret: "ZHGROUPCATALOG",
+          name: "分组目录",
+          notesExtras: catalogExtras([
+            { id: "work", name: "工作", order: 1000, extras: {} },
+            { id: "life", name: "生活", order: 2000, extras: {} },
+            { id: "cloud", name: "腾讯云", order: 3000, extras: {} },
+          ]),
+        },
+      ],
+      syncedAt: null,
+    });
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance["entryGroupId"](grouped)).toBe("work");
+    expect(
+      fixture.componentInstance["destinationGroups"](grouped).map((group) => group.name),
+    ).toEqual(["生活", "腾讯云"]);
+    expect(
+      fixture.componentInstance["destinationGroups"](entry).map((group) => group.name),
+    ).toEqual(["工作", "生活", "腾讯云"]);
   });
 
   it("moves one entry to a group from the row menu", async () => {
