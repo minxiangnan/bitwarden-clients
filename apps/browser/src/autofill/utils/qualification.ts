@@ -378,6 +378,45 @@ export function isNearestVisibleTextFieldBeforePassword(
 const ACCOUNT_ID_HINT = /账号|帐号|账户|租户|account\s*id|root\s*account/iu;
 
 /**
+ * Hints that a text box is the account name on a page that has not shown a
+ * password yet (Google `identifier`, Microsoft `loginfmt`, Apple
+ * `account_name`, or a Chinese phone / 账号 step).
+ */
+const STANDALONE_LOGIN_HINT =
+  /邮箱|邮件|手机|账号|帐号|账户|用户名|loginfmt|identifier|account_name|session_key|userid|user_login/iu;
+
+function pageHasVisibleLoginPassword(pageDetails: AutofillPageDetails): boolean {
+  return (pageDetails.fields ?? []).some((candidate) => isVisibleLoginPasswordField(candidate));
+}
+
+/**
+ * True for the only account box on a username step. It is not used once a
+ * password is on the page, so an extra 账号 box cannot look like a second
+ * username and hide the password key.
+ */
+export function isStandaloneLoginIdentifier(
+  field: AutofillField,
+  pageDetails: AutofillPageDetails,
+): boolean {
+  if (!isVisibleLoginTextField(field) || pageHasVisibleLoginPassword(pageDetails)) {
+    return false;
+  }
+  if (field.type === "tel") {
+    return true;
+  }
+  const hint = [
+    field.htmlID,
+    field.htmlName,
+    field.placeholder,
+    field["label-aria"],
+    field["label-tag"],
+  ]
+    .filter((value): value is string => typeof value === "string" && value.length > 0)
+    .join(" ");
+  return STANDALONE_LOGIN_HINT.test(hint);
+}
+
+/**
  * True for an account-id box that sits before the password on a sub-user login
  * (主账号, 租户名). It is not the fill target when a closer username exists, but
  * it still gets the inline icon. A search box does not match this hint.
