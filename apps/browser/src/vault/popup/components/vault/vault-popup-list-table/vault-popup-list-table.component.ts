@@ -32,17 +32,17 @@ import { ConfigService } from "@bitwarden/common/platform/abstractions/config/co
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { CipherId } from "@bitwarden/common/types/guid";
 import { CipherType } from "@bitwarden/common/vault/enums";
+import { FolderView } from "@bitwarden/common/vault/models/view/folder.view";
+import {
+  CipherViewLike,
+  CipherViewLikeUtils,
+} from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 import {
   genericPasswordContent,
   isGenericPassword,
   matchesPopupCipherType,
   PopupTypeFilter,
 } from "@bitwarden/common/vault/utils/generic-password";
-import { FolderView } from "@bitwarden/common/vault/models/view/folder.view";
-import {
-  CipherViewLike,
-  CipherViewLikeUtils,
-} from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 import {
   BitCellComponent,
   BitCellDefDirective,
@@ -76,6 +76,7 @@ import {
   NO_FOLDER,
   organizationNameForScope,
   OrgIconDirective,
+  PasswordRepromptService,
   VAULT_ITEM_FILTER,
   type VaultItemFilter,
   type VaultItemFilterOption,
@@ -204,6 +205,7 @@ export class VaultPopupListTableComponent {
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly i18nService = inject(I18nService);
+  private readonly passwordRepromptService = inject(PasswordRepromptService);
   private readonly window = inject<Window>(WINDOW);
 
   /** The host's contributed filter chip. Unprovided, the table has no such chip. */
@@ -378,9 +380,13 @@ export class VaultPopupListTableComponent {
     return this.revealedGenericIds().has(String(cipher.id));
   }
 
-  protected toggleGenericReveal(cipher: CipherViewLike, event: Event): void {
+  protected async toggleGenericReveal(cipher: CipherViewLike, event: Event): Promise<void> {
     event.stopPropagation();
     const id = String(cipher.id);
+    const revealing = !this.revealedGenericIds().has(id);
+    if (revealing && !(await this.passwordRepromptService.passwordRepromptCheck(cipher))) {
+      return;
+    }
     this.revealedGenericIds.update((current) => {
       const next = new Set(current);
       if (next.has(id)) {
@@ -394,6 +400,9 @@ export class VaultPopupListTableComponent {
 
   protected async copyGeneric(cipher: CipherViewLike, event: Event): Promise<void> {
     event.stopPropagation();
+    if (!(await this.passwordRepromptService.passwordRepromptCheck(cipher))) {
+      return;
+    }
     await navigator.clipboard.writeText(
       genericPasswordContent(CipherViewLikeUtils.getNotes(cipher)),
     );

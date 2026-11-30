@@ -1,0 +1,37 @@
+@if (counts().length > 0) {
+  <bit-section data-testid="vault-type-section">
+    <button
+      type="button"
+      class="tw-group/vault-section-header hover:tw-bg-primary-100 tw-rounded-md tw-pl-1 tw-mb-0.5 tw-w-full tw-border-x-0 tw-border-t-0 tw-border-b tw-border-solid tw-bg-transparent focus-visible:tw-outline-none focus-visible:tw-ring-inset focus-visible:tw-ring-2 focus-visible:tw-ring-primary-600"
+      [class.tw-border-b-transparent]="open()"
+      [attr.aria-expanded]="open()"
+      (click)="toggle()"
+    >
+      <span class="tw-flex tw-items-center tw-justify-between tw-w-full tw-py-1">
+        <h2 bitTypography="h6" class="tw-m-0">{{ "type" | i18n }}</h2>
+        <bit-icon
+          [name]="open() ? 'bwi-angle-up' : 'bwi-angle-down'"
+          class="tw-text-main"
+          aria-hidden="true"
+        ></bit-icon>
+      </span>
+    </button>
+    @if (open()) {
+      <div role="list" class="tw-flex tw-flex-col">
+        @for (row of counts(); track row.id) {
+          <button
+            type="button"
+            role="listitem"
+            data-zh-vault-type
+            [attr.data-type]="row.id"
+            class="tw-flex tw-items-center tw-justify-between tw-w-full tw-p-2 tw-rounded-md tw-border-0 tw-bg-transparent tw-text-main hover:tw-bg-primary-100 focus-visible:tw-outline-none focus-visible:tw-ring-2 focus-visible:tw-ring-primary-600"
+            (click)="picked.emit(row.id)"
+          >
+            <span>{{ label(row.id) | i18n }}</span>
+            <span class="tw-text-muted tw-tabular-nums">{{ row.count }}</span>
+          </button>
+        }
+      </div>
+    }
+  </bit-section>
+}

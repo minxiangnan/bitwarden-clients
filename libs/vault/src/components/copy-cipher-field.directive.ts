@@ -18,6 +18,10 @@ import {
   CipherViewLike,
   CipherViewLikeUtils,
 } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
+import {
+  genericPasswordContent,
+  isGenericPassword,
+} from "@bitwarden/common/vault/utils/generic-password";
 import { MenuItemComponent, BitIconButtonComponent } from "@bitwarden/components";
 
 import { CopyAction, CopyCipherFieldService } from "../services/copy-cipher-field.service";
@@ -159,7 +163,7 @@ export class CopyCipherFieldDirective implements OnChanges {
       case "address":
         return _cipher.identity?.fullAddressForCopy;
       case "secureNote":
-        return _cipher.notes;
+        return isGenericPassword(_cipher) ? genericPasswordContent(_cipher.notes) : _cipher.notes;
       case "privateKey":
         return _cipher.sshKey?.privateKey;
       case "publicKey":

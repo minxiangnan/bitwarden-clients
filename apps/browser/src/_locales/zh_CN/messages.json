@@ -2735,6 +2735,9 @@
   "genericPasswordHide": {
     "message": "隐藏内容"
   },
+  "masterPasswordReprompt": {
+    "message": "主密码重新提示"
+  },
   "typeBankAccount": {
     "message": "银行账户"
   },

@@ -83,6 +83,8 @@ import { VaultComponent } from "./vault.component";
 })
 export class PopupHeaderStubComponent {
   readonly pageTitle = input("");
+  readonly showBackButton = input(false);
+  readonly backAction = input<() => void>(() => undefined);
 }
 
 @Component({

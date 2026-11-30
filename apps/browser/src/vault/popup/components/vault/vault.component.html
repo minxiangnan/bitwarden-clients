@@ -2,7 +2,12 @@
   [collapseAboveScrollArea]="vfo1Enabled()"
   [hideOverflow]="showSkeletonsLoaders$ | async"
 >
-  <popup-header slot="header" [pageTitle]="pageTitle()">
+  <popup-header
+    slot="header"
+    [pageTitle]="pageTitle()"
+    [showBackButton]="browsing()"
+    [backAction]="closeTypeBrowse"
+  >
     @if (vfo1Enabled()) {
       <app-vault-switcher slot="title-start" [scope]="vaultScope()"></app-vault-switcher>
     }
@@ -158,7 +163,12 @@
     produced the state.
   -->
   @if (vfo1Enabled()) {
-    <div class="tw-flex tw-flex-col tw-justify-center tw-h-full">
+    <div class="tw-flex tw-flex-col tw-h-full tw-min-h-0">
+      @if (!browsing()) {
+        <div class="tw-shrink-0 tw-pb-3">
+          <app-vault-type-section [counts]="typeCounts()" (picked)="openType($event)" />
+        </div>
+      }
       <app-vault-popup-list-table></app-vault-popup-list-table>
     </div>
   }
@@ -193,7 +203,14 @@
       <vault-fade-in-out>
         @if (!(loading$ | async)) {
           <!--If there is search text fold all the filtered ciphers into one container-->
-          @if (hasSearchText$ | async) {
+          @if (browsing()) {
+            <app-vault-list-items-container
+              [title]="pageTitle()"
+              [ciphers]="browsedCiphers()"
+              id="browsedItems"
+              disableSectionMargin
+            ></app-vault-list-items-container>
+          } @else if (hasSearchText$ | async) {
             <app-vault-list-items-container
               [title]="'searchResults' | i18n"
               [ciphers]="(filteredCiphers$ | async) || []"
@@ -202,6 +219,7 @@
               collapsibleKey="allItems"
             ></app-vault-list-items-container>
           } @else {
+            <app-vault-type-section [counts]="typeCounts()" (picked)="openType($event)" />
             <app-autofill-vault-list-items></app-autofill-vault-list-items>
             <app-vault-list-items-container
               [title]="'favorites' | i18n"

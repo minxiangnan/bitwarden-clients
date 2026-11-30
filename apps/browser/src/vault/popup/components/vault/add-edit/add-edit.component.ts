@@ -22,16 +22,21 @@ import { CipherArchiveService } from "@bitwarden/common/vault/abstractions/ciphe
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { PremiumUpgradePromptService } from "@bitwarden/common/vault/abstractions/premium-upgrade-prompt.service";
 import { RevealedCipherService } from "@bitwarden/common/vault/abstractions/revealed-cipher.service";
-import { CipherType, SecureNoteType, toCipherType } from "@bitwarden/common/vault/enums";
+import {
+  CipherRepromptType,
+  CipherType,
+  SecureNoteType,
+  toCipherType,
+} from "@bitwarden/common/vault/enums";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { SecureNoteView } from "@bitwarden/common/vault/models/view/secure-note.view";
+import { CipherAuthorizationService } from "@bitwarden/common/vault/services/cipher-authorization.service";
+import { AddEditCipherInfo } from "@bitwarden/common/vault/types/add-edit-cipher-info";
 import {
   genericPasswordContent,
   genericPasswordNotes,
   isGenericPassword,
 } from "@bitwarden/common/vault/utils/generic-password";
-import { CipherAuthorizationService } from "@bitwarden/common/vault/services/cipher-authorization.service";
-import { AddEditCipherInfo } from "@bitwarden/common/vault/types/add-edit-cipher-info";
 import { RestrictedCipherPolicy } from "@bitwarden/common/vault/utils/restricted-cipher-policy";
 import {
   AsyncActionsModule,
@@ -222,6 +227,7 @@ export class AddEditComponent implements OnInit, OnDestroy {
   genericName = "";
   genericContent = "";
   genericFolderId: string | null = null;
+  genericReprompt = false;
   private requestedGeneric = false;
   private genericSource: CipherView | null = null;
   canDeleteCipher$: Observable<boolean>;
@@ -465,6 +471,7 @@ export class AddEditComponent implements OnInit, OnDestroy {
     cipher.name = value.name;
     cipher.notes = genericPasswordNotes(value.content, source?.notes);
     cipher.folderId = value.folderId;
+    cipher.reprompt = value.reprompt ? CipherRepromptType.Password : CipherRepromptType.None;
     const userId = await firstValueFrom(this.userId$);
     const saved =
       editing && source != null
@@ -563,6 +570,7 @@ export class AddEditComponent implements OnInit, OnDestroy {
           this.genericName = view?.name ?? "";
           this.genericContent = genericPasswordContent(view?.notes);
           this.genericFolderId = view?.folderId || config.initialValues?.folderId || null;
+          this.genericReprompt = view?.reprompt === CipherRepromptType.Password;
           this.headerText = this.i18nService.t(
             editing ? "editGenericPassword" : "addGenericPassword",
           );

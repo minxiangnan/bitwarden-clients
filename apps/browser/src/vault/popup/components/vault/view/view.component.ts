@@ -138,6 +138,7 @@ export class ViewComponent {
   cipher: CipherView;
   genericPassword = false;
   genericContent = "";
+  genericReprompt = false;
   /** The stored copy, which stays restricted while {@link cipher} is its revealed view. */
   private storedCipher: CipherView;
   protected readonly RestrictedCipherAction = RestrictedCipherAction;
@@ -203,6 +204,7 @@ export class ViewComponent {
           );
           this.genericPassword = isGenericPassword(cipher);
           this.genericContent = genericPasswordContent(cipher.notes);
+          this.genericReprompt = cipher.reprompt === CipherRepromptType.Password;
           this.headerText = this.genericPassword
             ? this.i18nService.t("viewGenericPassword")
             : this.setHeader(cipher.type);
@@ -306,6 +308,9 @@ export class ViewComponent {
 
   async editCipher() {
     if (this.cipher.isDeleted) {
+      return false;
+    }
+    if (!(await this.passwordRepromptService.passwordRepromptCheck(this.cipher))) {
       return false;
     }
     void this.router.navigate(["/edit-cipher"], {

@@ -21,7 +21,7 @@ The text before `[[bwmeta:1]]` is the notes field. Never show the sentinel or th
 
 ## Group catalog
 
-One hidden authenticator entry is the catalog. Clients hide every entry whose trailer has `"zh.totp.catalog":"groups"`. It is not a code, not searchable, and not exported. If several exist, the newest `revisionDate` wins. The others stay hidden and are not deleted automatically.
+One hidden authenticator entry is the catalog. Clients hide every entry whose trailer has `"zh.totp.catalog":"groups"`. It is not a code, not searchable, and not exported. If several exist, the newest `revisionDate` wins. The others stay hidden and are not deleted automatically. A vault cipher that carries the same key is also hidden from the vault list and from the 类型 counts.
 
 The catalog notes text is empty. The trailer is:
 

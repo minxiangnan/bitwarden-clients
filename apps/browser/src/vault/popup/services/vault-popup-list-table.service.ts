@@ -1,4 +1,4 @@
-import { inject, Injectable, NgZone } from "@angular/core";
+import { effect, inject, Injectable, NgZone } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
 import { Router } from "@angular/router";
 import {
@@ -28,6 +28,7 @@ import {
   CipherViewLikeUtils,
 } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 import {
+  isGroupCatalogCipher,
   matchesPopupCipherType,
   PopupTypeFilter,
 } from "@bitwarden/common/vault/utils/generic-password";
@@ -53,6 +54,7 @@ import { VaultPopupAutofillService } from "./vault-popup-autofill.service";
 import { VaultPopupItemsService } from "./vault-popup-items.service";
 import { VaultPopupListTableFiltersService } from "./vault-popup-list-table-filters.service";
 import { VaultPopupLoadingService } from "./vault-popup-loading.service";
+import { VaultTypeBrowseService } from "./vault-type-browse.service";
 
 /** The section a row belongs to within the vault list table. */
 export type VaultSection = "autofill" | "favorites" | "allItems";
@@ -179,9 +181,23 @@ export class VaultPopupListTableService {
     );
 
   /**
+   * Set while a type row is open. A subject, not `toObservable`, so the first list
+   * emits in the same turn as the cipher streams.
+   */
+  private readonly typeBrowse = inject(VaultTypeBrowseService);
+  private readonly browseType$ = new BehaviorSubject<PopupTypeFilter | null>(null);
+
+  constructor() {
+    effect(() => {
+      this.browseType$.next(this.typeBrowse.selected());
+    });
+  }
+
+  /**
    * The rows to render, in display order. When a search is active the list collapses to a single
    * flat "all items" section (mirroring the existing vault, which folds every filtered cipher into
    * one container); otherwise it splits into the autofill, favorites, and all-items sections.
+   * A type selection uses the same flat list, limited to that type.
    */
   readonly rows$: Observable<VaultTableRow[]> = combineLatest([
     this.vaultPopupItemsService.autoFillCiphers$,
@@ -190,24 +206,37 @@ export class VaultPopupListTableService {
     this.vaultPopupItemsService.hasSearchText$,
     this.rowActionContext$,
     this.scope$,
+    this.browseType$,
   ]).pipe(
-    map(([autoFillCiphers, favoriteCiphers, filteredCiphers, hasSearchText, context, scope]) => {
-      /** One section's rows: the ciphers the scope admits, in display order. */
-      const section = (ciphers: PopupCipherViewLike[], name: VaultSection) =>
-        ciphers
-          .filter((cipher) => cipherInScope(cipher, scope))
-          .map((cipher) => this.toRow(cipher, name, context));
+    map(
+      ([
+        autoFillCiphers,
+        favoriteCiphers,
+        filteredCiphers,
+        hasSearchText,
+        context,
+        scope,
+        browseType,
+      ]) => {
+        /** One section's rows: the ciphers the scope admits, in display order. */
+        const section = (ciphers: PopupCipherViewLike[], name: VaultSection) =>
+          ciphers
+            .filter((cipher) => cipherInScope(cipher, scope))
+            .filter((cipher) => !isGroupCatalogCipher(cipher))
+            .filter((cipher) => browseType == null || matchesPopupCipherType(cipher, browseType))
+            .map((cipher) => this.toRow(cipher, name, context));
 
-      if (hasSearchText) {
-        return section(filteredCiphers, "allItems");
-      }
+        if (hasSearchText || browseType != null) {
+          return section(filteredCiphers, "allItems");
+        }
 
-      return [
-        ...section(autoFillCiphers, "autofill"),
-        ...section(favoriteCiphers, "favorites"),
-        ...section(filteredCiphers, "allItems"),
-      ];
-    }),
+        return [
+          ...section(autoFillCiphers, "autofill"),
+          ...section(favoriteCiphers, "favorites"),
+          ...section(filteredCiphers, "allItems"),
+        ];
+      },
+    ),
     // The table renders these and the header counts them, so build the list once per emission.
     shareReplay({ bufferSize: 1, refCount: true }),
   );
