@@ -125,17 +125,24 @@ export class AutofillInlineMenuContainer {
       }
       this.inlineMenuPageIframe.setAttribute(attribute, value);
     }
-    const handleInlineMenuPageIframeLoad = () => {
+        const handleInlineMenuPageIframeLoad = () => {
+      // Appending the iframe loads about:blank before src is set. That load is
+      // not the sandboxed menu page. Sending init then drops it, because the
+      // channel is not listening yet, and the button never paints.
+      const src = this.inlineMenuPageIframe.src;
+      if (!src || src === "about:blank" || src === "about:srcdoc") {
+        return;
+      }
       this.inlineMenuPageIframe.removeEventListener(EVENTS.LOAD, handleInlineMenuPageIframeLoad);
       this.setupPortMessageListener(message);
     };
     this.inlineMenuPageIframe.addEventListener(EVENTS.LOAD, handleInlineMenuPageIframeLoad);
-    globalThis.document.body.appendChild(this.inlineMenuPageIframe);
     this.pageChannel.listen(
       this.inlineMenuPageIframe,
       (origin) => origin === "null" || origin === this.extensionOrigin,
       (data) => commandIs(data, "inlineMenuPageReady"),
     );
+    globalThis.document.body.appendChild(this.inlineMenuPageIframe);
     this.inlineMenuPageIframe.src = this.withParentOrigin(message.iframeUrl);
   }
 
