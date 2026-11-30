@@ -1,9 +1,12 @@
 import { computed, inject, Injectable, NgZone } from "@angular/core";
 import { takeUntilDestroyed, toObservable, toSignal } from "@angular/core/rxjs-interop";
 import {
+  BehaviorSubject,
+  catchError,
   combineLatest,
   debounceTime,
   distinctUntilChanged,
+  EMPTY,
   filter,
   map,
   merge,
@@ -15,6 +18,7 @@ import {
   startWith,
   Subject,
   switchMap,
+  take,
   tap,
   withLatestFrom,
 } from "rxjs";
@@ -26,6 +30,7 @@ import { AccountService } from "@bitwarden/common/auth/abstractions/account.serv
 import { getUserId } from "@bitwarden/common/auth/services/account.service";
 import { FeatureFlag } from "@bitwarden/common/enums/feature-flag.enum";
 import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
+import { LogService } from "@bitwarden/common/platform/abstractions/log.service";
 import { SyncService } from "@bitwarden/common/platform/sync";
 import { CipherId, CollectionId, OrganizationId, UserId } from "@bitwarden/common/types/guid";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
@@ -44,7 +49,6 @@ import { RestrictedCipherPolicy } from "@bitwarden/common/vault/utils/restricted
 
 import { runInsideAngular } from "../../../platform/browser/run-inside-angular.operator";
 import { PopupViewCacheService } from "../../../platform/popup/view-cache/popup-view-cache.service";
-import { waitUntil } from "../../util";
 import { PopupCipherViewLike } from "../views/popup-cipher.view";
 
 import { VaultPopupAutofillService } from "./vault-popup-autofill.service";
@@ -92,6 +96,15 @@ export class VaultPopupItemsService {
    */
   private _ciphersLoading$ = new Subject<void>();
 
+  /** Resubscribes the cipher list after a failed load. */
+  private readonly reload$ = new Subject<void>();
+
+  /**
+   * Set when the cipher list errors. The skeleton must not stay up: the popup shows 重试 instead.
+   */
+  private readonly loadErrorSubject = new BehaviorSubject<unknown | null>(null);
+  readonly loadError$ = this.loadErrorSubject.asObservable();
+
   private activeUserId$ = this.accountService.activeAccount$.pipe(
     map((a) => a?.id),
     filter((userId): userId is UserId => userId !== null),
@@ -132,35 +145,50 @@ export class VaultPopupItemsService {
    * Observable that contains the list of all decrypted ciphers.
    * @private
    */
-  private _allDecryptedCiphers$: Observable<CipherViewLike[]> =
-    this.accountService.activeAccount$.pipe(
-      map((a) => a?.id),
-      filter((userId): userId is UserId => userId != null),
-      switchMap((userId) =>
-        this.cipherService.cipherListViewsIncludingRestricted$(userId).pipe(
-          filter((ciphers) => ciphers != null),
-          debounceTime(0),
-          runInsideAngular(this.ngZone),
-          tap(() => this._ciphersLoading$.next()),
-          waitUntilSync(this.syncService),
-          switchMap((ciphers) =>
-            combineLatest([
-              of(ciphers),
-              this.cipherService.failedToDecryptCiphers$(userId).pipe(startWith([])),
-              this.restrictedItemTypesService.restricted$,
-            ]),
-          ),
-          map(([ciphers, failedToDecryptCiphers, restrictions]) => {
-            const allCiphers = [...(failedToDecryptCiphers || []), ...ciphers];
+  private _allDecryptedCiphers$: Observable<CipherViewLike[]> = this.reload$.pipe(
+    startWith(undefined),
+    switchMap(() =>
+      this.accountService.activeAccount$.pipe(
+        map((a) => a?.id),
+        filter((userId): userId is UserId => userId != null),
+        switchMap((userId) =>
+          this.cipherService.cipherListViewsIncludingRestricted$(userId).pipe(
+            filter((ciphers) => ciphers != null),
+            debounceTime(0),
+            runInsideAngular(this.ngZone),
+            tap(() => this._ciphersLoading$.next()),
+            waitUntilSync(this.syncService),
+            switchMap((ciphers) =>
+              combineLatest([
+                of(ciphers),
+                this.cipherService.failedToDecryptCiphers$(userId).pipe(startWith([])),
+                this.restrictedItemTypesService.restricted$,
+              ]),
+            ),
+            map(([ciphers, failedToDecryptCiphers, restrictions]) => {
+              const allCiphers = [...(failedToDecryptCiphers || []), ...ciphers];
 
-            return allCiphers.filter(
-              (cipher) => !this.restrictedItemTypesService.isCipherRestricted(cipher, restrictions),
-            );
-          }),
+              return allCiphers.filter(
+                (cipher) =>
+                  !this.restrictedItemTypesService.isCipherRestricted(cipher, restrictions),
+              );
+            }),
+          ),
         ),
+        tap(() => {
+          if (this.loadErrorSubject.value != null) {
+            this.loadErrorSubject.next(null);
+          }
+        }),
+        catchError((error: unknown) => {
+          this.logService.error("Vault list failed to load", error);
+          this.loadErrorSubject.next(error);
+          return EMPTY;
+        }),
       ),
-      shareReplay({ refCount: true, bufferSize: 1 }),
-    );
+    ),
+    shareReplay({ refCount: true, bufferSize: 1 }),
+  );
 
   private _activeCipherList$: Observable<PopupCipherViewLike[]> = this._allDecryptedCiphers$.pipe(
     switchMap((ciphers) =>
@@ -170,7 +198,14 @@ export class VaultPopupItemsService {
           const collectionMap = Object.fromEntries(collections.map((col) => [col.id, col]));
           return ciphers
             .filter((c) => !CipherViewLikeUtils.isDeleted(c) && !CipherViewLikeUtils.isArchived(c))
-            .filter((c) => !isGroupCatalogCipher(c))
+            .filter((c) => {
+              try {
+                return !isGroupCatalogCipher(c);
+              } catch (error) {
+                this.logService.error("Skipping a cipher that could not be classified", error);
+                return true;
+              }
+            })
             .filter((c) => hasAccessibleOrganization(c, orgMap))
             .map((cipher) => {
               (cipher as PopupCipherViewLike).collections = cipher.collectionIds?.map(
@@ -260,6 +295,11 @@ export class VaultPopupItemsService {
       return this.cipherService.filterCiphersForUrl(ciphers, tab.url, otherTypes);
     }),
     map((ciphers) => ciphers.sort(this.sortCiphersForAutofill.bind(this))),
+    catchError((error: unknown) => {
+      // Autofill matching must not take the vault list down with it.
+      this.logService.error("Vault autofill suggestions failed", error);
+      return of([] as PopupCipherViewLike[]);
+    }),
     shareReplay({ refCount: false, bufferSize: 1 }),
   );
 
@@ -276,11 +316,20 @@ export class VaultPopupItemsService {
   );
 
   /**
-   * Observable that indicates whether the service is currently loading ciphers.
+   * Whether the cipher list is still loading.
+   *
+   * This used to stay true until `favoriteCiphers$` emitted. That stream waits on the current
+   * tab and URI matching, so a hung tab query — or any error in that chain — left the popup on
+   * the skeleton after the passwords were already decrypted. The list is ready when the active
+   * cipher list emits. A load error clears the skeleton too; the page shows a retry action.
    */
   loading$: Observable<boolean> = merge(
     this._ciphersLoading$.pipe(map(() => true)),
-    this.favoriteCiphers$.pipe(map(() => false)),
+    this._activeCipherList$.pipe(map(() => false)),
+    this.loadErrorSubject.pipe(
+      filter((error) => error != null),
+      map(() => false),
+    ),
   ).pipe(startWith(true), distinctUntilChanged(), shareReplay({ refCount: false, bufferSize: 1 }));
 
   /** Observable that indicates whether there is search text present.
@@ -405,6 +454,7 @@ export class VaultPopupItemsService {
     private restrictedItemTypesService: RestrictedItemTypesService,
     private configService: ConfigService,
     private vaultPopupListTableFiltersService: VaultPopupListTableFiltersService,
+    private logService: LogService,
   ) {
     // Switching the active account must always clear the legacy search text. This service is
     // `providedIn: "root"` and lives through the switch, so manual clearing is necessary.
@@ -412,6 +462,13 @@ export class VaultPopupItemsService {
     this.activeUserId$
       .pipe(distinctUntilChanged(), skip(1), takeUntilDestroyed())
       .subscribe(() => this.cachedSearchText.set(""));
+  }
+
+  /** Loads the cipher list again after a failure. */
+  retryLoad(): void {
+    this.loadErrorSubject.next(null);
+    this._ciphersLoading$.next();
+    this.reload$.next();
   }
 
   /** Sets the legacy search text, which is held in the popup view cache. */
@@ -491,6 +548,20 @@ const withRevealedViews = (
  * Operator that waits until the active account has synced at least once before allowing the source to continue emission.
  * @param syncService
  */
+/**
+ * Holds an empty pre-sync emission so the popup does not flash an empty vault.
+ * A non-empty local list is shown even when lastSync was never recorded. A failed
+ * self-hosted sync used to leave lastSync null and the skeleton up forever.
+ */
 const waitUntilSync = <T>(syncService: SyncService): MonoTypeOperatorFunction<T> => {
-  return waitUntil(syncService.activeUserLastSync$().pipe(filter((lastSync) => lastSync != null)));
+  return (source: Observable<T>) =>
+    source.pipe(
+      switchMap((value) =>
+        syncService.activeUserLastSync$().pipe(
+          filter((lastSync) => lastSync != null || (Array.isArray(value) && value.length > 0)),
+          take(1),
+          map(() => value),
+        ),
+      ),
+    );
 };

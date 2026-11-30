@@ -563,6 +563,33 @@ describe("DefaultCipherEncryptionService", () => {
       expect(Cipher.fromSdkCipher).toHaveBeenCalledWith(failedCipher);
     });
 
+    it("decrypts the rest of the vault when one cipher cannot be prepared", async () => {
+      const good = new Cipher({ ...cipherData, id: cipher1_id as CipherId });
+      const bad = new Cipher({ ...cipherData, id: cipher2_id as CipherId });
+      jest.spyOn(bad, "toSdkCipher").mockImplementation(() => {
+        throw new Error("invalid revision date");
+      });
+      const success = { id: cipher1_id, name: "ok" } as unknown as CipherListView;
+      mockSdkClient
+        .vault()
+        .ciphers()
+        .decrypt_list_with_failures.mockReturnValue({
+          successes: [success],
+          failures: [],
+        });
+
+      const [successes, failures] = await cipherEncryptionService.decryptManyWithFailures(
+        [bad, good],
+        userId,
+      );
+
+      expect(successes).toEqual([success]);
+      expect(failures.map((cipher) => cipher.id)).toEqual([cipher2_id]);
+      const sent = mockSdkClient.vault().ciphers().decrypt_list_with_failures.mock.calls[0][0];
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toEqual(expect.objectContaining({ id: cipher1_id }));
+    });
+
     it("decrypts in batches of 250 to bound SDK memory", async () => {
       const ciphers = Array.from(
         { length: 600 },

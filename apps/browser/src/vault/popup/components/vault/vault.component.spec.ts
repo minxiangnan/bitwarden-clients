@@ -246,6 +246,8 @@ describe("VaultComponent", () => {
     filteredCiphers$: new BehaviorSubject<any[]>([]),
     cipherCount$: new BehaviorSubject<number>(0),
     hasSearchText$: new BehaviorSubject<boolean>(false),
+    loadError$: new BehaviorSubject<unknown | null>(null),
+    retryLoad: jest.fn(),
   } as Partial<VaultPopupItemsService>;
 
   /** Rows as the list table service builds them; the header counts the `allItems` section. */

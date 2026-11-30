@@ -120,7 +120,7 @@ describe("extension update selection", () => {
     expect(isNewerVersion("1.3.8", "1.3.7")).toBe(true);
     expect(isNewerVersion("1.3.9", "1.3.8")).toBe(true);
     expect(isNewerVersion("1.3.8", "1.3.9")).toBe(false);
-    expect(AUTHENTICATOR_RELEASE_VERSION).toBe("1.3.17");
+    expect(AUTHENTICATOR_RELEASE_VERSION).toBe("1.3.18");
     expect(isNewerVersion("1.1.8", "1.1.9")).toBe(false);
   });
 

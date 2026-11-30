@@ -1,7 +1,7 @@
 import { computed, signal, WritableSignal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { mock } from "jest-mock-extended";
-import { BehaviorSubject, firstValueFrom, of, take, timeout } from "rxjs";
+import { BehaviorSubject, filter, firstValueFrom, of, take, timeout } from "rxjs";
 
 import { CollectionService } from "@bitwarden/admin-console/common";
 import { OrganizationService } from "@bitwarden/common/admin-console/abstractions/organization/organization.service.abstraction";
@@ -10,6 +10,7 @@ import { Organization } from "@bitwarden/common/admin-console/models/domain/orga
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { ProductTierType } from "@bitwarden/common/billing/enums";
 import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
+import { LogService } from "@bitwarden/common/platform/abstractions/log.service";
 import { uuidAsString } from "@bitwarden/common/platform/abstractions/sdk/sdk.service";
 import { Utils } from "@bitwarden/common/platform/misc/utils";
 import { SyncService } from "@bitwarden/common/platform/sync";
@@ -23,13 +24,19 @@ import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.servi
 import { RevealedCipherService } from "@bitwarden/common/vault/abstractions/revealed-cipher.service";
 import { SearchService } from "@bitwarden/common/vault/abstractions/search.service";
 import { VaultSettingsService } from "@bitwarden/common/vault/abstractions/vault-settings/vault-settings.service";
-import { CipherType } from "@bitwarden/common/vault/enums";
+import { CipherRepromptType, CipherType } from "@bitwarden/common/vault/enums";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import {
   RestrictedCipherType,
   RestrictedItemTypesService,
 } from "@bitwarden/common/vault/services/restricted-item-types.service";
 import { CipherViewLikeUtils } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
+import {
+  genericPasswordNotes,
+  isGenericPassword,
+  isGroupCatalogCipher,
+  joinNotesTrailer,
+} from "@bitwarden/common/vault/utils/generic-password";
 
 import { InlineMenuFieldQualificationService } from "../../../autofill/services/inline-menu-field-qualification.service";
 import { BrowserApi } from "../../../platform/browser/browser-api";
@@ -200,6 +207,7 @@ describe("VaultPopupItemsService", () => {
           provide: RestrictedItemTypesService,
           useValue: restrictedItemTypesService,
         },
+        { provide: LogService, useValue: { error: jest.fn() } },
       ],
     });
 
@@ -242,12 +250,69 @@ describe("VaultPopupItemsService", () => {
     await expect(tracker.pauseUntilReceived(3)).rejects.toThrow("Timeout exceeded");
   });
 
-  it("should not emit cipher list if syncService.getLastSync returns null", async () => {
+  it("still lists local ciphers when last sync was never recorded", async () => {
     activeUserLastSync$.next(null);
 
-    const obs$ = service.autoFillCiphers$.pipe(timeout(50));
+    const ciphers = await firstValueFrom(service.filteredCiphers$.pipe(timeout(1000)));
 
-    await expect(firstValueFrom(obs$)).rejects.toThrow("Timeout has occurred");
+    expect(ciphers.length).toBeGreaterThan(0);
+  });
+
+  it("does not leave the list loading when autofill matching never settles", async () => {
+    cipherServiceMock.filterCiphersForUrl.mockImplementation(() => new Promise(() => undefined));
+    cipherList$.next(mixedVault(235));
+
+    const loading = await firstValueFrom(
+      service.loading$.pipe(
+        filter((value) => value === false),
+        timeout(1000),
+      ),
+    );
+    const listed = await firstValueFrom(service.filteredCiphers$.pipe(timeout(1000)));
+
+    expect(loading).toBe(false);
+    expect(listed).toHaveLength(234);
+    expect(listed.some((cipher) => cipher.name === "Login totp")).toBe(true);
+    expect(listed.some((cipher) => isGenericPassword(cipher))).toBe(true);
+    expect(listed.some((cipher) => cipher.reprompt === CipherRepromptType.Password)).toBe(true);
+    expect(listed.some((cipher) => isGroupCatalogCipher(cipher))).toBe(false);
+  });
+
+  it("clears the skeleton and records an error when the cipher list fails", async () => {
+    cipherList$.error(new Error("decrypt failed"));
+
+    const loading = await firstValueFrom(
+      service.loading$.pipe(
+        filter((value) => value === false),
+        timeout(1000),
+      ),
+    );
+
+    expect(loading).toBe(false);
+    expect(await firstValueFrom(service.loadError$)).toEqual(expect.any(Error));
+  });
+
+  it("loads the list again after retry", async () => {
+    cipherList$.error(new Error("decrypt failed"));
+    await firstValueFrom(
+      service.loading$.pipe(
+        filter((value) => value === false),
+        timeout(1000),
+      ),
+    );
+    const restored = new BehaviorSubject(Object.values(cipherFactory(3)));
+    cipherServiceMock.cipherListViewsIncludingRestricted$.mockReturnValue(restored.asObservable());
+
+    service.retryLoad();
+    const ciphers = await firstValueFrom(
+      service.filteredCiphers$.pipe(
+        filter((rows) => rows.length === 3),
+        timeout(1000),
+      ),
+    );
+
+    expect(ciphers).toHaveLength(3);
+    expect(await firstValueFrom(service.loadError$)).toBeNull();
   });
 
   describe("autoFillCiphers$", () => {
@@ -787,6 +852,44 @@ function cipherFactory(count: number): Record<CipherId, CipherView> {
     }
   }
   return Object.fromEntries(ciphers.map((c) => [c.id, c]));
+}
+
+/** Logins with TOTP, a generic note, a reprompt, and the hidden group catalog. */
+function mixedVault(count: number): CipherView[] {
+  const ciphers: CipherView[] = [];
+  for (let i = 0; i < count - 3; i++) {
+    ciphers.push({
+      id: `login-${i}`,
+      type: CipherType.Login,
+      name: i === 0 ? "Login totp" : `Login ${i}`,
+      reprompt: i % 17 === 0 ? CipherRepromptType.Password : CipherRepromptType.None,
+      login: {
+        username: `user${i}`,
+        password: `password${i}`,
+        totp: "otpauth://totp/Example:user?secret=JBSWY3DPEHPK3PXP",
+      },
+    } as CipherView);
+  }
+  ciphers.push({
+    id: "generic-1",
+    type: CipherType.SecureNote,
+    name: "门禁",
+    notes: genericPasswordNotes("1234", null),
+    reprompt: CipherRepromptType.Password,
+  } as CipherView);
+  ciphers.push({
+    id: "note-1",
+    type: CipherType.SecureNote,
+    name: "普通笔记",
+    notes: "hello",
+  } as CipherView);
+  ciphers.push({
+    id: "catalog",
+    type: CipherType.SecureNote,
+    name: "groups",
+    notes: joinNotesTrailer("", { "zh.totp.catalog": "groups" }),
+  } as CipherView);
+  return ciphers;
 }
 
 function createMockSignal<T>(initialValue: T): WritableSignal<T> {

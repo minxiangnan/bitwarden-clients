@@ -2,6 +2,7 @@ import { TestBed } from "@angular/core/testing";
 import { firstValueFrom, NEVER, of, skip, Subject } from "rxjs";
 
 import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
+import { LogService } from "@bitwarden/common/platform/abstractions/log.service";
 import { VaultCopyButtonsService } from "@bitwarden/vault";
 
 import { VaultPopupItemsService } from "./vault-popup-items.service";
@@ -38,6 +39,7 @@ describe("VaultPopupLoadingService", () => {
           provide: VaultCopyButtonsService,
           useValue: { showQuickCopyActions$: showQuickCopyActions$ },
         },
+        { provide: LogService, useValue: { error: jest.fn() } },
       ],
     });
 
@@ -74,5 +76,13 @@ describe("VaultPopupLoadingService", () => {
     itemsLoading$.next(true);
 
     expect(await loadingPromise).toBe(true);
+  });
+
+  it("does not stay on the skeleton when filters never arrive", async () => {
+    const loadingPromise = firstValueFrom(service.loading$.pipe(skip(1)));
+
+    itemsLoading$.next(false);
+
+    expect(await loadingPromise).toBe(false);
   });
 });

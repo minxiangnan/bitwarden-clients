@@ -7640,6 +7640,9 @@
   "retry": {
     "message": "重试"
   },
+  "vaultListLoadFailed": {
+    "message": "密码列表加载失败。"
+  },
   "vaultCustomTimeoutMinimum": {
     "message": "自定义超时最少为 1 分钟。"
   },

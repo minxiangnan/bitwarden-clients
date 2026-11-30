@@ -1,6 +1,6 @@
 import { CipherType } from "../enums/cipher-type";
-import { CipherView } from "../models/view/cipher.view";
 import { SecureNoteType } from "../enums/secure-note-type.enum";
+import { CipherView } from "../models/view/cipher.view";
 import { SecureNoteView } from "../models/view/secure-note.view";
 
 import {
@@ -31,6 +31,12 @@ describe("generic password notes", () => {
     expect(splitNotesTrailer(stored).extras[GENERIC_KIND_FIELD]).toBe("generic");
     expect(genericPasswordContent(stored)).toBe("门禁密码\n第二行");
     expect(isGenericPassword(note(stored))).toBe(true);
+  });
+
+  it("does not throw when notes are not a string", () => {
+    expect(splitNotesTrailer(undefined).text).toBe("");
+    expect(splitNotesTrailer(null).extras).toEqual({});
+    expect(splitNotesTrailer({ unexpected: true } as unknown as string).text).toBe("");
   });
 
   it("keeps unrelated trailer keys and leaves an ordinary note unmarked", () => {

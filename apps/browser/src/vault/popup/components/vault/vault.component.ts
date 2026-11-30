@@ -11,6 +11,7 @@ import {
   Injector,
   OnDestroy,
   OnInit,
+  signal,
 } from "@angular/core";
 import { takeUntilDestroyed, toSignal } from "@angular/core/rxjs-interop";
 import { ActivatedRoute, Router, RouterModule } from "@angular/router";
@@ -256,6 +257,13 @@ export class VaultComponent implements OnInit, OnDestroy {
     this.typeBrowse.open(type);
   }
   protected favoriteCiphers$ = this.vaultPopupItemsService.favoriteCiphers$;
+  private onboardingWelcomeDismissed = false;
+  private readonly initError = signal<unknown | null>(null);
+  private readonly itemsLoadError = toSignal(this.vaultPopupItemsService.loadError$, {
+    initialValue: null as unknown | null,
+  });
+  /** Set when the list failed. The skeleton is hidden and the page offers 重试. */
+  protected readonly loadError = computed(() => this.initError() ?? this.itemsLoadError());
   protected allFilters$ = this.vaultPopupListFiltersService.allFilters$;
   private readonly vaultPopupListTableService = inject(VaultPopupListTableService);
 
@@ -481,12 +489,42 @@ export class VaultComponent implements OnInit, OnDestroy {
     onCleanup(() => sub.unsubscribe());
   });
 
+  protected retryVaultList(): void {
+    this.initError.set(null);
+    this.vaultPopupItemsService.retryLoad();
+    if (this.activeUserId == null) {
+      return;
+    }
+    void this.vaultItemsTransferService
+      .enforceOrganizationDataOwnership(this.activeUserId)
+      .catch((error: unknown) => {
+        this.logService.error("Vault popup failed to finish loading", error);
+        this.initError.set(error);
+      });
+  }
+
   async ngOnInit() {
+    try {
+      await this.prepareVault();
+    } catch (error) {
+      this.logService.error("Vault popup failed to finish loading", error);
+      this.initError.set(error);
+    } finally {
+      this.readySubject.next(true);
+    }
+
+    await this.openNewExperienceDialog(
+      this.activeUserId as UserId,
+      this.onboardingWelcomeDismissed,
+    );
+  }
+
+  private async prepareVault() {
     this.activeUserId = await firstValueFrom(this.accountService.activeAccount$.pipe(getUserId));
 
     // Read before the call below marks it dismissed, so this reflects whether the user had already
     // been through onboarding when they opened the popup.
-    const onboardingWelcomeDismissed = await firstValueFrom(
+    this.onboardingWelcomeDismissed = await firstValueFrom(
       this.introCarouselService.introCarouselState$,
     );
 
@@ -556,10 +594,6 @@ export class VaultComponent implements OnInit, OnDestroy {
       )
       .subscribe();
     await this.vaultItemsTransferService.enforceOrganizationDataOwnership(this.activeUserId);
-
-    this.readySubject.next(true);
-
-    await this.openNewExperienceDialog(this.activeUserId, onboardingWelcomeDismissed);
   }
 
   /**
@@ -570,10 +604,7 @@ export class VaultComponent implements OnInit, OnDestroy {
    * been introduced to the product is not told what changed about it. The remaining rules are
    * shared with web and desktop, and live in {@link NewExperienceDialogService}.
    */
-  private async openNewExperienceDialog(
-    _userId: UserId,
-    _onboardingWelcomeDismissed: boolean,
-  ) {
+  private async openNewExperienceDialog(_userId: UserId, _onboardingWelcomeDismissed: boolean) {
     return;
   }
 

@@ -162,7 +162,20 @@
     input and filter chips clearable — unmounting would remove the only way to clear whatever
     produced the state.
   -->
-  @if (vfo1Enabled()) {
+  @if (loadError()) {
+    <div
+      class="tw-flex tw-flex-col tw-items-center tw-justify-center tw-h-full tw-gap-3 tw-px-4"
+      data-testid="vault-list-error"
+      role="alert"
+    >
+      <p class="tw-text-sm tw-text-center tw-m-0">{{ "vaultListLoadFailed" | i18n }}</p>
+      <button type="button" bitButton buttonType="primary" (click)="retryVaultList()">
+        {{ "retry" | i18n }}
+      </button>
+    </div>
+  }
+
+  @if (vfo1Enabled() && !loadError()) {
     <div class="tw-flex tw-flex-col tw-h-full tw-min-h-0">
       @if (!browsing()) {
         <div class="tw-shrink-0 tw-pb-3">
@@ -199,7 +212,7 @@
       }
     </div>
 
-    @if (vaultState === null) {
+    @if (vaultState === null && !loadError()) {
       <vault-fade-in-out>
         @if (!(loading$ | async)) {
           <!--If there is search text fold all the filtered ciphers into one container-->
@@ -242,7 +255,7 @@
   }
 
   <!-- The table renders its own skeleton rows via `bit-table-v2 [loading]`. -->
-  @if (!vfo1Enabled() && (showSkeletonsLoaders$ | async)) {
+  @if (!vfo1Enabled() && !loadError() && (showSkeletonsLoaders$ | async)) {
     <vault-fade-in-out-skeleton>
       <vault-loading-skeleton></vault-loading-skeleton>
     </vault-fade-in-out-skeleton>
