@@ -124,6 +124,11 @@ export class AutoFillConstants {
     "verificationcode",
     "verification code",
     "otc-confirmation",
+    // Chinese one-time codes. A phone box on the same page must not lose the key to these.
+    "验证码",
+    "校验码",
+    "短信码",
+    "动态码",
   ];
 
   static readonly RecoveryCodeFieldNames: string[] = ["backup", "recovery"];

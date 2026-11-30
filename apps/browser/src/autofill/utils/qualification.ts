@@ -284,11 +284,33 @@ function sameField(left: AutofillField, right: AutofillField): boolean {
  * are skipped so a code field sitting between the name and the password does
  * not take the name's place.
  */
+function isSearchLikeField(field: AutofillField): boolean {
+  const values = [field.type, field.htmlName, field.htmlID, field.placeholder];
+  for (const value of values) {
+    if (typeof value !== "string" || value.length === 0) {
+      continue;
+    }
+    const tokens = value
+      .replace(/([a-z])([A-Z])/g, "$1 $2")
+      .toLowerCase()
+      .split(/[^a-z]+/);
+    if (tokens.some((token) => AutoFillConstants.SearchFieldNames.includes(token))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function isVisibleLoginTextField(field: AutofillField): boolean {
-  if (field.viewable !== true || field.disabled) {
+  if (field.viewable !== true || field.disabled || isSearchLikeField(field)) {
     return false;
   }
-  if (field.type !== "text" && field.type !== "email" && field.type !== "tel") {
+  if (
+    field.type !== "text" &&
+    field.type !== "email" &&
+    field.type !== "tel" &&
+    field.type !== "number"
+  ) {
     return false;
   }
   if (field.autoCompleteType === "one-time-code") {
@@ -414,6 +436,24 @@ export function isStandaloneLoginIdentifier(
     .filter((value): value is string => typeof value === "string" && value.length > 0)
     .join(" ");
   return STANDALONE_LOGIN_HINT.test(hint);
+}
+
+/**
+ * The only account box on a page that has no password yet. Search boxes and
+ * one-time codes are not counted, so a tenancy name next to a site search
+ * still gets the key.
+ */
+export function isLoneLoginIdentifier(
+  field: AutofillField,
+  pageDetails: AutofillPageDetails,
+): boolean {
+  if (!isVisibleLoginTextField(field) || pageHasVisibleLoginPassword(pageDetails)) {
+    return false;
+  }
+  const visible = (pageDetails.fields ?? []).filter((candidate) =>
+    isVisibleLoginTextField(candidate),
+  );
+  return visible.length === 1 && visible[0] === field;
 }
 
 /**
