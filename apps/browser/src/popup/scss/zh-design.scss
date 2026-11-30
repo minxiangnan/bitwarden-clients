@@ -31,6 +31,10 @@
   --color-text-main: 59 42 34;
   --color-text-muted: 122 103 91;
   --color-border-base: #eadfd3;
+  --color-border-light: #eadfd3;
+  --color-bg-secondary: #f3ebe1;
+  --color-bg-tertiary: #fffdf9;
+  --color-bg-brand-softer: #f3dfd4;
   --color-primary-100: 243 223 212;
   --color-primary-300: 224 138 108;
   --color-primary-600: 194 85 45;
@@ -75,6 +79,11 @@ html.theme_dark {
   --color-text-main: 246 237 228;
   --color-text-muted: 196 168 148;
   --color-border-base: #5b493e;
+  --color-border-light: #5b493e;
+  --color-bg-secondary: #32241c;
+  --color-bg-tertiary: #3e2e24;
+  --color-bg-brand-softer: #583a2e;
+  --color-fg-body-subtle: #c4a894;
   --color-primary-600: 224 138 108;
   --color-primary-700: 224 138 108;
   --color-brand-200: #f3dfd4;
@@ -152,6 +161,20 @@ bit-form-field {
 
 :is(button, a)[bitbutton]:not([biticonbutton]):active {
   transform: scale(0.98);
+}
+
+:is(button, a, [role="menuitem"], bit-item):focus-visible {
+  outline: 2px solid var(--zh-primary);
+  outline-offset: 2px;
+}
+
+[data-zh-quiet]:focus-visible,
+[data-zh-group-chip]:focus-visible,
+[data-zh-group-edit]:focus-visible,
+[data-zh-linked-login]:focus-visible,
+[data-zh-auth-menu]:focus-visible {
+  outline: 2px solid var(--zh-primary);
+  outline-offset: 2px;
 }
 
 popup-footer footer {
