@@ -89,7 +89,7 @@ export class DefaultCipherFormService implements CipherFormService {
         originalCipherView,
         config.admin,
       );
-      await this.markAssociatedTaskAsComplete(activeUserId, cipher, config);
+      await this.completeAssociatedTask(activeUserId, cipher, config);
       return saved;
     } else {
       // The collection save would re-encrypt the restricted result of the first write, so refuse
@@ -127,7 +127,7 @@ export class DefaultCipherFormService implements CipherFormService {
       }
     }
 
-    await this.markAssociatedTaskAsComplete(activeUserId, cipher, config);
+    await this.completeAssociatedTask(activeUserId, cipher, config);
 
     // Its possible the cipher was made no longer available due to collection assignment changes
     // e.g. The cipher was moved to a collection that the user no longer has access to
@@ -135,7 +135,31 @@ export class DefaultCipherFormService implements CipherFormService {
       return null;
     }
 
-    return await this.cipherService.decrypt(savedCipher, activeUserId);
+    try {
+      return await this.cipherService.decrypt(savedCipher, activeUserId);
+    } catch {
+      // The server already stored the cipher. A decrypt of the response must not turn that into
+      // a failed save: the next attempt would then be rejected as out of date.
+      return cipher;
+    }
+  }
+
+  /**
+   * Marks an at-risk task complete after the cipher is stored.
+   *
+   * Vaultwarden has no `/api/tasks`. That 404 used to reject `saveCipher` after the PUT had
+   * already succeeded, so the editor showed a failure and the next save was "out of date".
+   */
+  private async completeAssociatedTask(
+    userId: UserId,
+    updatedCipher: CipherView,
+    config: CipherFormConfig,
+  ) {
+    try {
+      await this.markAssociatedTaskAsComplete(userId, updatedCipher, config);
+    } catch {
+      return;
+    }
   }
 
   /**

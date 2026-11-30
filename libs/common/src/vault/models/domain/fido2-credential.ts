@@ -6,6 +6,7 @@ import { Fido2Credential as SdkFido2Credential } from "@bitwarden/sdk-internal";
 
 import Domain from "../../../platform/models/domain/domain-base";
 import { conditionalEncString, encStringFrom } from "../../utils/domain-utils";
+import { isoDateOrEpoch } from "../../utils/sdk-date";
 import { Fido2CredentialData } from "../data/fido2-credential.data";
 
 export class Fido2Credential extends Domain {
@@ -47,7 +48,7 @@ export class Fido2Credential extends Domain {
 
   toFido2CredentialData(): Fido2CredentialData {
     const i = new Fido2CredentialData();
-    i.creationDate = this.creationDate.toISOString();
+    i.creationDate = isoDateOrEpoch(this.creationDate);
     this.buildDataModel(this, i, {
       credentialId: null,
       keyType: null,
@@ -108,7 +109,7 @@ export class Fido2Credential extends Domain {
       rpName: this.rpName?.toSdk(),
       userDisplayName: this.userDisplayName?.toSdk(),
       discoverable: this.discoverable?.toSdk(),
-      creationDate: this.creationDate.toISOString(),
+      creationDate: isoDateOrEpoch(this.creationDate),
     };
   }
 

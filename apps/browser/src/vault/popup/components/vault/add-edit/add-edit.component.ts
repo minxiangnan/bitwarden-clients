@@ -32,6 +32,7 @@ import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { SecureNoteView } from "@bitwarden/common/vault/models/view/secure-note.view";
 import { CipherAuthorizationService } from "@bitwarden/common/vault/services/cipher-authorization.service";
 import { AddEditCipherInfo } from "@bitwarden/common/vault/types/add-edit-cipher-info";
+import { cipherSaveErrorText } from "@bitwarden/common/vault/utils/cipher-save-error";
 import {
   genericPasswordContent,
   genericPasswordNotes,
@@ -473,11 +474,19 @@ export class AddEditComponent implements OnInit, OnDestroy {
     cipher.folderId = value.folderId;
     cipher.reprompt = value.reprompt ? CipherRepromptType.Password : CipherRepromptType.None;
     const userId = await firstValueFrom(this.userId$);
-    const saved =
-      editing && source != null
-        ? await this.cipherService.updateWithServer(cipher, userId)
-        : await this.cipherService.createWithServer(cipher, userId);
-    await this.onCipherSaved(saved);
+    try {
+      const saved =
+        editing && source != null
+          ? await this.cipherService.updateWithServer(cipher, userId)
+          : await this.cipherService.createWithServer(cipher, userId);
+      await this.onCipherSaved(saved);
+    } catch (error) {
+      this.toastService.showToast({
+        variant: "error",
+        title: null,
+        message: cipherSaveErrorText(error) ?? this.i18nService.t("serverSaveFailed"),
+      });
+    }
   };
 
   submitAndFill = async () => {

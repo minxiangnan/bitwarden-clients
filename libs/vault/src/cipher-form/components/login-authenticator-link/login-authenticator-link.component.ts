@@ -14,6 +14,7 @@ import { FormControl, ReactiveFormsModule } from "@angular/forms";
 import { JslibModule } from "@bitwarden/angular/jslib.module";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { TotpService } from "@bitwarden/common/vault/abstractions/totp.service";
+import { cipherSaveErrorText } from "@bitwarden/common/vault/utils/cipher-save-error";
 import { ButtonModule, DialogService, FormFieldModule, ToastService } from "@bitwarden/components";
 
 import {
@@ -253,11 +254,11 @@ export class LoginAuthenticatorLinkComponent {
     try {
       await this.link.apply(otpauth, cipherId);
       this.mode.set("idle");
-    } catch {
+    } catch (error) {
       this.toast.showToast({
         variant: "error",
         title: null,
-        message: this.i18n.t("serverSaveFailed"),
+        message: cipherSaveErrorText(error) ?? this.i18n.t("serverSaveFailed"),
       });
     } finally {
       this.busy.set(false);
@@ -326,11 +327,11 @@ export class LoginAuthenticatorLinkComponent {
       this.totpControl().setValue("");
       this.totpControl().markAsDirty();
       this.mode.set("idle");
-    } catch {
+    } catch (error) {
       this.toast.showToast({
         variant: "error",
         title: null,
-        message: this.i18n.t("serverSaveFailed"),
+        message: cipherSaveErrorText(error) ?? this.i18n.t("serverSaveFailed"),
       });
     } finally {
       this.busy.set(false);

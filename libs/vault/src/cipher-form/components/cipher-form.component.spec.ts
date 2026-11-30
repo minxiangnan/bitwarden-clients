@@ -140,12 +140,43 @@ describe("CipherFormComponent", () => {
       expect(cipherSavedSpy).not.toHaveBeenCalled();
     });
 
-    it("rethrows other save errors", async () => {
+    it("shows the server message and stays in the form when a save is rejected", async () => {
       mockAccountService.activeAccount$ = of({ id: "user-id" }) as Observable<Account | null>;
       mockCipherArchiveService.userCanArchive$.mockReturnValue(of(true));
-      mockAddEditFormService.saveCipher = jest.fn().mockRejectedValue(new Error("server error"));
+      mockAddEditFormService.saveCipher = jest
+        .fn()
+        .mockRejectedValue(
+          new Error(
+            '[400 Bad Request] {"Message":"The client copy of this cipher is out of date. Resync the client and try again."}',
+          ),
+        );
+      const showToast = jest.spyOn(TestBed.inject(ToastService), "showToast");
+      const cipherSavedSpy = jest.fn();
+      component.cipherSaved.subscribe(cipherSavedSpy);
 
-      await expect(component.submit()).rejects.toThrow("server error");
+      await component.submit();
+
+      expect(showToast).toHaveBeenCalledWith({
+        variant: "error",
+        title: null,
+        message: "The client copy of this cipher is out of date. Resync the client and try again.",
+      });
+      expect(cipherSavedSpy).not.toHaveBeenCalled();
+    });
+
+    it("falls back to the generic message when a save error has no text", async () => {
+      mockAccountService.activeAccount$ = of({ id: "user-id" }) as Observable<Account | null>;
+      mockCipherArchiveService.userCanArchive$.mockReturnValue(of(true));
+      mockAddEditFormService.saveCipher = jest.fn().mockRejectedValue(null);
+      const showToast = jest.spyOn(TestBed.inject(ToastService), "showToast");
+
+      await component.submit();
+
+      expect(showToast).toHaveBeenCalledWith({
+        variant: "error",
+        title: null,
+        message: "serverSaveFailed",
+      });
     });
   });
 

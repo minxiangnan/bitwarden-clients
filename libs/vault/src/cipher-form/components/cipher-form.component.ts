@@ -25,6 +25,7 @@ import { CipherArchiveService } from "@bitwarden/common/vault/abstractions/ciphe
 import { RestrictedCipherWriteError } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { CipherType, SecureNoteType } from "@bitwarden/common/vault/enums";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
+import { cipherSaveErrorText } from "@bitwarden/common/vault/utils/cipher-save-error";
 import {
   AsyncActionsModule,
   BitSubmitDirective,
@@ -435,7 +436,7 @@ export class CipherFormComponent implements AfterViewInit, OnInit, OnChanges, Ci
       this.toastService.showToast({
         variant: "error",
         title: null,
-        message: this.i18nService.t("serverSaveFailed"),
+        message: cipherSaveErrorText(e) ?? this.i18nService.t("serverSaveFailed"),
       });
       return;
     }

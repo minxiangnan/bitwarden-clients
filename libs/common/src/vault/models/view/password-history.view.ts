@@ -5,6 +5,7 @@ import { Jsonify } from "type-fest";
 import { PasswordHistoryView as SdkPasswordHistoryView } from "@bitwarden/sdk-internal";
 
 import { View } from "../../../models/view/view";
+import { isoDateOrEpoch } from "../../utils/sdk-date";
 import { Password } from "../domain/password";
 
 export class PasswordHistoryView implements View {
@@ -48,7 +49,7 @@ export class PasswordHistoryView implements View {
   toSdkPasswordHistoryView(): SdkPasswordHistoryView {
     return {
       password: this.password ?? "",
-      lastUsedDate: this.lastUsedDate.toISOString(),
+      lastUsedDate: isoDateOrEpoch(this.lastUsedDate),
     };
   }
 }
