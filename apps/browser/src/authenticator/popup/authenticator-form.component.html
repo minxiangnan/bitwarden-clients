@@ -9,6 +9,15 @@
     <p class="tw-mb-3 tw-text-sm tw-text-danger">{{ errorKey()! | i18n }}</p>
   }
 
+  @if (linkedCipherId()) {
+    <button type="button" data-zh-linked-login class="tw-mb-3" (click)="openLogin()">
+      {{ "linkAuthenticatorLinkedLogin" | i18n }}
+      @if (linkedTitle()) {
+        · {{ linkedTitle() }}
+      }
+    </button>
+  }
+
   <form class="tw-flex tw-flex-col tw-gap-4" [formGroup]="form" (ngSubmit)="submit()">
     @if (!editing()) {
       <button

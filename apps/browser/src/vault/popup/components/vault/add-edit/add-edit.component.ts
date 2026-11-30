@@ -53,6 +53,7 @@ import {
   CipherFormModule,
   DefaultCipherFormConfigService,
   OptionalInitialValues,
+  LoginTotpLinkService,
   TotpCaptureService,
 } from "@bitwarden/vault";
 
@@ -66,6 +67,7 @@ import { PopupPageComponent } from "../../../../../platform/popup/layout/popup-p
 import { PopupRouterCacheService } from "../../../../../platform/popup/view-cache/popup-router-cache.service";
 import { PopupCloseWarningService } from "../../../../../popup/services/popup-close-warning.service";
 import { BrowserCipherFormGenerationService } from "../../../services/browser-cipher-form-generation.service";
+import { BrowserLoginTotpLinkService } from "../../../services/browser-login-totp-link.service";
 import { BrowserTotpCaptureService } from "../../../services/browser-totp-capture.service";
 import { VaultPopupAfterDeletionNavigationService } from "../../../services/vault-popup-after-deletion-navigation.service";
 import { VaultPopupAutofillService } from "../../../services/vault-popup-autofill.service";
@@ -187,6 +189,7 @@ export type AddEditQueryParams = Partial<Record<keyof QueryParams, string>>;
   providers: [
     { provide: CipherFormConfigService, useClass: DefaultCipherFormConfigService },
     { provide: TotpCaptureService, useClass: BrowserTotpCaptureService },
+    { provide: LoginTotpLinkService, useClass: BrowserLoginTotpLinkService },
     { provide: CipherFormGenerationService, useClass: BrowserCipherFormGenerationService },
     { provide: PremiumUpgradePromptService, useClass: BrowserPremiumUpgradePromptService },
   ],

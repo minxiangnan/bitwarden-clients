@@ -19,6 +19,7 @@ import { JslibModule } from "@bitwarden/angular/jslib.module";
 import { AutofillSettingsServiceAbstraction } from "@bitwarden/common/autofill/services/autofill-settings.service";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
+import { CipherType } from "@bitwarden/common/vault/enums/cipher-type";
 import {
   ButtonModule,
   FormFieldModule,
@@ -103,6 +104,17 @@ import { McpAccessService } from "./mcp-access.service";
         .cdk-drop-list-dragging [data-authenticator-row]:not(.cdk-drag-placeholder) {
           transition: none;
         }
+      }
+      [data-zh-linked-login] {
+        background: transparent;
+        border: 0;
+        color: var(--zh-primary, #c2552d);
+        display: inline-flex;
+        font-size: 12px;
+        line-height: 16px;
+        margin-top: 2px;
+        padding: 0;
+        text-align: left;
       }
     `,
   ],
@@ -482,6 +494,19 @@ export class AuthenticatorListComponent {
       return;
     }
     await this.place(entry, destination, entries, list);
+  }
+
+  protected openLogin(entry: AuthenticatorEntryView): void {
+    if (!entry.loginCipherId) {
+      return;
+    }
+    void this.router.navigate(["/edit-cipher"], {
+      queryParams: {
+        cipherId: entry.loginCipherId,
+        type: CipherType.Login,
+        isNew: false,
+      },
+    });
   }
 
   protected edit(entry: AuthenticatorEntryView): void {

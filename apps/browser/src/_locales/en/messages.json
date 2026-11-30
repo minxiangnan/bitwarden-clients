@@ -7144,6 +7144,69 @@
   "authenticatorKey": {
     "message": "Authenticator key"
   },
+  "linkAuthenticator": {
+    "message": "Linked authenticator"
+  },
+  "linkAuthenticatorPick": {
+    "message": "Choose from authenticator"
+  },
+  "linkAuthenticatorCreate": {
+    "message": "New"
+  },
+  "linkAuthenticatorSearch": {
+    "message": "Search authenticators"
+  },
+  "linkAuthenticatorEmptyHint": {
+    "message": "No authenticator is linked. Choose one or create a new code."
+  },
+  "linkAuthenticatorNone": {
+    "message": "No matching authenticator"
+  },
+  "linkAuthenticatorBound": {
+    "message": "Already linked to \"$NAME$\"",
+    "placeholders": {
+      "name": {
+        "content": "$1",
+        "example": "GitHub"
+      }
+    }
+  },
+  "linkAuthenticatorOpen": {
+    "message": "Open in authenticator"
+  },
+  "linkAuthenticatorReplace": {
+    "message": "Replace"
+  },
+  "linkAuthenticatorUnlink": {
+    "message": "Unlink"
+  },
+  "linkAuthenticatorUnlinkTitle": {
+    "message": "Unlink authenticator"
+  },
+  "linkAuthenticatorUnlinkBody": {
+    "message": "This login will stop using the code. The authenticator entry is kept."
+  },
+  "linkAuthenticatorPaste": {
+    "message": "Paste a secret or otpauth link"
+  },
+  "linkAuthenticatorSaveNew": {
+    "message": "Create and link"
+  },
+  "linkAuthenticatorInvalid": {
+    "message": "That secret is not valid"
+  },
+  "linkAuthenticatorLinkedLogin": {
+    "message": "Linked login"
+  },
+  "linkAuthenticatorCopy": {
+    "message": "Copy code"
+  },
+  "linkAuthenticatorCopied": {
+    "message": "Code copied"
+  },
+  "linkAuthenticatorScan": {
+    "message": "Scan QR code"
+  },
   "autofillOptions": {
     "message": "Autofill options"
   },

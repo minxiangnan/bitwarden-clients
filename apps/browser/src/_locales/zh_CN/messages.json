@@ -7144,6 +7144,69 @@
   "authenticatorKey": {
     "message": "验证器密钥"
   },
+  "linkAuthenticator": {
+    "message": "关联验证器"
+  },
+  "linkAuthenticatorPick": {
+    "message": "从验证器选择"
+  },
+  "linkAuthenticatorCreate": {
+    "message": "新建"
+  },
+  "linkAuthenticatorSearch": {
+    "message": "搜索验证器"
+  },
+  "linkAuthenticatorEmptyHint": {
+    "message": "还没有关联验证器。可以从已有验证码里选，也可以新建。"
+  },
+  "linkAuthenticatorNone": {
+    "message": "没有匹配的验证器"
+  },
+  "linkAuthenticatorBound": {
+    "message": "已关联到「$NAME$」",
+    "placeholders": {
+      "name": {
+        "content": "$1",
+        "example": "GitHub"
+      }
+    }
+  },
+  "linkAuthenticatorOpen": {
+    "message": "在验证器中打开"
+  },
+  "linkAuthenticatorReplace": {
+    "message": "更换"
+  },
+  "linkAuthenticatorUnlink": {
+    "message": "解除关联"
+  },
+  "linkAuthenticatorUnlinkTitle": {
+    "message": "解除关联"
+  },
+  "linkAuthenticatorUnlinkBody": {
+    "message": "登录项不再使用这个验证码。验证器里的条目会保留。"
+  },
+  "linkAuthenticatorPaste": {
+    "message": "粘贴密钥或 otpauth 链接"
+  },
+  "linkAuthenticatorSaveNew": {
+    "message": "创建并关联"
+  },
+  "linkAuthenticatorInvalid": {
+    "message": "密钥无效"
+  },
+  "linkAuthenticatorLinkedLogin": {
+    "message": "已关联登录"
+  },
+  "linkAuthenticatorCopy": {
+    "message": "复制验证码"
+  },
+  "linkAuthenticatorCopied": {
+    "message": "验证码已复制"
+  },
+  "linkAuthenticatorScan": {
+    "message": "扫描二维码"
+  },
   "autofillOptions": {
     "message": "自动填充选项"
   },

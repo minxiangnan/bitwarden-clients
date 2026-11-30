@@ -1,0 +1,153 @@
+<div data-zh-link-card>
+  <div class="tw-mb-2 tw-text-xs" data-zh-link-kicker>{{ "linkAuthenticator" | i18n }}</div>
+
+  @if (card(); as current) {
+    @if (current.linked) {
+      <div class="tw-flex tw-items-start tw-justify-between tw-gap-3">
+        <div class="tw-min-w-0">
+          <div data-zh-link-name>
+            @if (current.issuer && current.issuer !== current.name) {
+              {{ current.issuer }} · {{ current.name }}
+            } @else {
+              {{ current.name || current.issuer }}
+            }
+          </div>
+          <div class="tw-mt-1" data-zh-link-code>{{ code() || "------" }}</div>
+        </div>
+        <div class="tw-text-right" data-zh-link-seconds>{{ seconds() }}s</div>
+      </div>
+      <div class="tw-mt-2" data-zh-link-bar [attr.data-low]="seconds() <= 7 ? '' : null">
+        <span [style.width.%]="barWidth()"></span>
+      </div>
+      <div class="tw-mt-3 tw-flex tw-flex-wrap tw-gap-2">
+        <button type="button" bitButton buttonType="primary" size="small" (click)="copyCode()">
+          {{ "linkAuthenticatorCopy" | i18n }}
+        </button>
+        <button
+          type="button"
+          bitButton
+          buttonType="secondary"
+          size="small"
+          [disabled]="!current.entryId"
+          (click)="openAuthenticator()"
+        >
+          {{ "linkAuthenticatorOpen" | i18n }}
+        </button>
+        @if (!disabled()) {
+          <button
+            type="button"
+            bitButton
+            buttonType="secondary"
+            size="small"
+            (click)="openPicker()"
+          >
+            {{ "linkAuthenticatorReplace" | i18n }}
+          </button>
+          <button type="button" bitButton buttonType="dangerGhost" size="small" (click)="unlink()">
+            {{ "linkAuthenticatorUnlink" | i18n }}
+          </button>
+        }
+      </div>
+    } @else if (!disabled()) {
+      <p class="tw-mb-3 tw-text-sm tw-text-muted">{{ "linkAuthenticatorEmptyHint" | i18n }}</p>
+      <div class="tw-flex tw-flex-wrap tw-gap-2">
+        <button type="button" bitButton buttonType="primary" size="small" (click)="openPicker()">
+          {{ "linkAuthenticatorPick" | i18n }}
+        </button>
+        <button type="button" bitButton buttonType="secondary" size="small" (click)="openCreate()">
+          {{ "linkAuthenticatorCreate" | i18n }}
+        </button>
+      </div>
+    }
+  }
+
+  @if (mode() === "pick") {
+    <div class="tw-mt-3">
+      <input
+        bitInput
+        type="search"
+        class="tw-w-full"
+        data-zh-link-search
+        [value]="query()"
+        [placeholder]="'linkAuthenticatorSearch' | i18n"
+        [attr.aria-label]="'linkAuthenticatorSearch' | i18n"
+        (input)="onQuery($event)"
+      />
+      <div data-zh-link-list>
+        @for (candidate of candidates(); track candidate.id) {
+          <button
+            type="button"
+            data-zh-link-option
+            [attr.data-bound]="
+              candidate.loginCipherId && candidate.loginCipherId !== cipherId() ? '' : null
+            "
+            (click)="choose(candidate)"
+          >
+            <span class="tw-block tw-text-sm">
+              @if (candidate.issuer) {
+                {{ candidate.issuer }} · {{ candidate.name }}
+              } @else {
+                {{ candidate.name }}
+              }
+            </span>
+            @if (candidate.loginCipherId && candidate.loginCipherId !== cipherId()) {
+              <span class="tw-block tw-text-xs">
+                {{ "linkAuthenticatorBound" | i18n: candidate.loginTitle || candidate.name }}
+              </span>
+            } @else if (candidate.loginTitle && candidate.loginCipherId === cipherId()) {
+              <span class="tw-block tw-text-xs">
+                {{ "linkAuthenticatorLinkedLogin" | i18n }} · {{ candidate.loginTitle }}
+              </span>
+            }
+          </button>
+        } @empty {
+          <div data-zh-link-empty>{{ "linkAuthenticatorNone" | i18n }}</div>
+        }
+      </div>
+      <button
+        type="button"
+        class="tw-mt-2"
+        bitButton
+        buttonType="secondary"
+        size="small"
+        (click)="closePanel()"
+      >
+        {{ "cancel" | i18n }}
+      </button>
+    </div>
+  }
+
+  @if (mode() === "create") {
+    <div class="tw-mt-3 tw-flex tw-flex-col tw-gap-2">
+      <textarea
+        bitInput
+        rows="3"
+        data-zh-link-draft
+        [value]="draft()"
+        [placeholder]="'linkAuthenticatorPaste' | i18n"
+        [attr.aria-label]="'linkAuthenticatorPaste' | i18n"
+        (input)="onDraft($event)"
+      ></textarea>
+      <div class="tw-flex tw-flex-wrap tw-gap-2">
+        <button type="button" bitButton buttonType="primary" size="small" (click)="confirmCreate()">
+          {{ "linkAuthenticatorSaveNew" | i18n }}
+        </button>
+        @if (showScan()) {
+          <button
+            type="button"
+            bitButton
+            buttonType="secondary"
+            size="small"
+            [disabled]="busy()"
+            (click)="scan()"
+          >
+            {{ "linkAuthenticatorScan" | i18n }}
+          </button>
+        }
+        <button type="button" bitButton buttonType="secondary" size="small" (click)="closePanel()">
+          {{ "cancel" | i18n }}
+        </button>
+      </div>
+    </div>
+  }
+</div>
