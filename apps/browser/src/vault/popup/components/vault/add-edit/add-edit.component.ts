@@ -22,8 +22,14 @@ import { CipherArchiveService } from "@bitwarden/common/vault/abstractions/ciphe
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { PremiumUpgradePromptService } from "@bitwarden/common/vault/abstractions/premium-upgrade-prompt.service";
 import { RevealedCipherService } from "@bitwarden/common/vault/abstractions/revealed-cipher.service";
-import { CipherType, toCipherType } from "@bitwarden/common/vault/enums";
+import { CipherType, SecureNoteType, toCipherType } from "@bitwarden/common/vault/enums";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
+import { SecureNoteView } from "@bitwarden/common/vault/models/view/secure-note.view";
+import {
+  genericPasswordContent,
+  genericPasswordNotes,
+  isGenericPassword,
+} from "@bitwarden/common/vault/utils/generic-password";
 import { CipherAuthorizationService } from "@bitwarden/common/vault/services/cipher-authorization.service";
 import { AddEditCipherInfo } from "@bitwarden/common/vault/types/add-edit-cipher-info";
 import { RestrictedCipherPolicy } from "@bitwarden/common/vault/utils/restricted-cipher-policy";
@@ -69,6 +75,7 @@ import {
 } from "../../../utils/fido2-popout-session-data";
 import { VaultPopoutType } from "../../../utils/vault-popout-window";
 import { OpenAttachmentsComponent } from "../attachments/open-attachments/open-attachments.component";
+import { GenericPasswordPanelComponent } from "../generic-password/generic-password-panel.component";
 
 /**
  * Available routes to navigate to after editing a cipher.
@@ -98,6 +105,7 @@ class QueryParams {
     this.name = params.name;
     this.prefillNameAndURIFromTab = params.prefillNameAndURIFromTab;
     this.routeAfterDeletion = params.routeAfterDeletion ?? ROUTES_AFTER_EDIT_DELETION.tabsVault;
+    this.generic = params.generic === "1";
     this.fillAfterSave = params.fillAfterSave === "true";
   }
 
@@ -164,6 +172,9 @@ class QueryParams {
    * Set when the add-edit form is opened from the inline menu context.
    */
   fillAfterSave?: boolean;
+
+  /** True when the new item should be stored as a generic password. */
+  generic?: boolean;
 }
 
 export type AddEditQueryParams = Partial<Record<keyof QueryParams, string>>;
@@ -194,13 +205,22 @@ export type AddEditQueryParams = Partial<Record<keyof QueryParams, string>>;
     ChipActionComponent,
     PopOutComponent,
     IconButtonModule,
+    GenericPasswordPanelComponent,
   ],
 })
 export class AddEditComponent implements OnInit, OnDestroy {
   readonly cipherFormComponent = viewChild(CipherFormComponent);
+  readonly genericPanel = viewChild(GenericPasswordPanelComponent);
 
   headerText: string;
   config: CipherFormConfig;
+  /** Secure note edited with the short generic-password form. */
+  genericMode = false;
+  genericName = "";
+  genericContent = "";
+  genericFolderId: string | null = null;
+  private requestedGeneric = false;
+  private genericSource: CipherView | null = null;
   canDeleteCipher$: Observable<boolean>;
   routeAfterDeletion: ROUTES_AFTER_EDIT_DELETION = "/tabs/vault";
   protected saveAndFillEnabled = false;
@@ -208,6 +228,13 @@ export class AddEditComponent implements OnInit, OnDestroy {
 
   get loading() {
     return this.config == null;
+  }
+
+  get genericFolders(): { id: string | null; name: string }[] {
+    return (this.config?.folders ?? []).map((folder) => ({
+      id: folder.id || null,
+      name: folder.name,
+    }));
   }
 
   get originalCipherId(): CipherId | null {
@@ -415,6 +442,34 @@ export class AddEditComponent implements OnInit, OnDestroy {
     });
   }
 
+  protected saveGeneric = async () => {
+    const value = this.genericPanel()?.snapshot();
+    if (value == null || value.name.length === 0) {
+      this.toastService.showToast({
+        variant: "error",
+        message: this.i18nService.t("nameRequired"),
+      });
+      return;
+    }
+    const editing = this.config.mode === "edit" || this.config.mode === "partial-edit";
+    const source = this.genericSource;
+    const cipher = editing && source != null ? source : new CipherView();
+    if (!editing || source == null) {
+      cipher.type = CipherType.SecureNote;
+      cipher.secureNote = new SecureNoteView();
+      cipher.secureNote.type = SecureNoteType.Generic;
+    }
+    cipher.name = value.name;
+    cipher.notes = genericPasswordNotes(value.content, source?.notes);
+    cipher.folderId = value.folderId;
+    const userId = await firstValueFrom(this.userId$);
+    const saved =
+      editing && source != null
+        ? await this.cipherService.updateWithServer(cipher, userId)
+        : await this.cipherService.createWithServer(cipher, userId);
+    await this.onCipherSaved(saved);
+  };
+
   submitAndFill = async () => {
     this.fillOnSuccessfulSave = true;
     try {
@@ -430,6 +485,7 @@ export class AddEditComponent implements OnInit, OnDestroy {
         takeUntilDestroyed(),
         map((params) => new QueryParams(params)),
         switchMap(async (params) => {
+          this.requestedGeneric = params.generic === true;
           let mode: CipherFormMode;
           if (params.cipherId == null) {
             mode = "add";
@@ -488,12 +544,29 @@ export class AddEditComponent implements OnInit, OnDestroy {
             this.routeAfterDeletion = params.routeAfterDeletion;
           }
 
-          return config;
+          let view: CipherView | null = null;
+          if (config.originalCipher?.id) {
+            const stored = await this.cipherService.get(config.originalCipher.id, activeUserId);
+            view = stored ? await this.cipherService.decrypt(stored, activeUserId) : null;
+          }
+          return { config, view };
         }),
       )
-      .subscribe((config) => {
+      .subscribe(({ config, view }) => {
+        this.genericSource = view;
+        this.genericMode = this.requestedGeneric || (view != null && isGenericPassword(view));
+        if (this.genericMode) {
+          const editing = config.mode === "edit" || config.mode === "partial-edit";
+          this.genericName = view?.name ?? "";
+          this.genericContent = genericPasswordContent(view?.notes);
+          this.genericFolderId = view?.folderId || config.initialValues?.folderId || null;
+          this.headerText = this.i18nService.t(
+            editing ? "editGenericPassword" : "addGenericPassword",
+          );
+        } else {
+          this.headerText = this.setHeader(config.mode, config.cipherType);
+        }
         this.config = config;
-        this.headerText = this.setHeader(config.mode, config.cipherType);
       });
   }
 

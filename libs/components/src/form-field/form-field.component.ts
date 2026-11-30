@@ -83,7 +83,7 @@ export class BitFormFieldComponent implements AfterContentChecked {
       // the field stays centered. Scoped to `bit-label` so the `sr-only`
       // `(required)` span doesn't trigger it.
       "has-[bit-label.tw-sr-only]:tw-gap-0",
-      ...(this.readOnly ? [] : ["tw-gap-2"]),
+      ...(this.readOnly ? ["tw-gap-1"] : ["tw-gap-2"]),
     ].join(" ");
   }
 
@@ -99,7 +99,7 @@ export class BitFormFieldComponent implements AfterContentChecked {
       "has-[bit-multi-select]:tw-p-0",
       "has-[textarea]:tw-pe-0",
       "has-[textarea]:!tw-py-3",
-      ...(this.readOnly ? [] : ["tw-px-3"]),
+      "tw-px-3",
     ].join(" ");
   }
 

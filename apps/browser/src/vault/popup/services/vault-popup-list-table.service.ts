@@ -27,6 +27,10 @@ import {
   CipherViewLike,
   CipherViewLikeUtils,
 } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
+import {
+  matchesPopupCipherType,
+  PopupTypeFilter,
+} from "@bitwarden/common/vault/utils/generic-password";
 import { RestrictedCipherPolicy } from "@bitwarden/common/vault/utils/restricted-cipher-policy";
 import { DialogService } from "@bitwarden/components";
 import {
@@ -35,7 +39,6 @@ import {
   DecryptionFailureDialogComponent,
   matchesFolder,
   matchesSharedFolder,
-  matchesType,
   matchesVault,
   PasswordRepromptService,
   type VaultScope,
@@ -244,7 +247,7 @@ export class VaultPopupListTableService {
       return rows.filter(
         (row) =>
           row._section === "allItems" &&
-          matchesType(row.cipher, filters.cipherType) &&
+          matchesPopupCipherType(row.cipher, filters.cipherType) &&
           matchesVault(row.cipher, filters.organization) &&
           matchesSharedFolder(row.cipher, filters.collection) &&
           matchesFolder(row.cipher, filters.folder),
@@ -257,7 +260,7 @@ export class VaultPopupListTableService {
    */
   private scopedFilters(
     selected: {
-      cipherType: CipherType | null;
+      cipherType: PopupTypeFilter | null;
       organization: string[];
       collection: string[];
       folder: string[];

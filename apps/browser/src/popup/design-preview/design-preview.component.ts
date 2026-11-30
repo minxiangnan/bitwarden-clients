@@ -34,6 +34,7 @@ import { PopupPageComponent } from "../../platform/popup/layout/popup-page.compo
 
 import { GeneratorPreviewComponent } from "./generator-preview.component";
 import { UriMatchPreviewComponent } from "./uri-match-preview.component";
+import { VaultFormPreviewComponent } from "./vault-form-preview.component";
 
 const previewEntries: AuthenticatorEntryView[] = [
   {
@@ -156,6 +157,7 @@ function previewAuthenticator(): AuthenticatorService {
     BottomNavigationComponent,
     GeneratorPreviewComponent,
     UriMatchPreviewComponent,
+    VaultFormPreviewComponent,
   ],
   providers: [{ provide: AuthenticatorService, useFactory: previewAuthenticator }],
   host: { class: "tw-block tw-h-full" },

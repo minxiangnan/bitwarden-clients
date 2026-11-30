@@ -1,0 +1,85 @@
+@switch (screen()) {
+  @case ("login-view") {
+    <popup-page>
+      <popup-header slot="header" pageTitle="GitHub"></popup-header>
+      <app-login-credentials-view
+        [cipher]="cipher"
+        [showChangePasswordLink]="true"
+        changePasswordLink="https://github.com/settings/security"
+        [hasAnonymousPremium]="true"
+      />
+    </popup-page>
+  }
+  @case ("login-edit") {
+    <popup-page>
+      <popup-header slot="header" pageTitle="编辑登录"></popup-header>
+      <section class="tw-mb-4">
+        <bit-section-header>
+          <h2 bitTypography="h6">{{ "itemDetails" | i18n }}</h2>
+        </bit-section-header>
+        <bit-card>
+          <bit-form-field>
+            <bit-label>{{ "name" | i18n }}</bit-label>
+            <input bitInput type="text" value="GitHub" />
+          </bit-form-field>
+          <bit-form-field>
+            <bit-label>{{ "username" | i18n }}</bit-label>
+            <input bitInput type="text" value="minxiangnan" />
+          </bit-form-field>
+          <bit-form-field>
+            <bit-label>{{ "password" | i18n }}</bit-label>
+            <input bitInput type="password" value="correct-horse" />
+          </bit-form-field>
+          <bit-form-field disableMargin>
+            <bit-label>{{ "folder" | i18n }}</bit-label>
+            <bit-select data-testid="folder-select" [placeholder]="'noneFolder' | i18n">
+              <bit-option [value]="null" [label]="'noneFolder' | i18n"></bit-option>
+              @for (folder of folders; track folder.id) {
+                <bit-option [value]="folder.id" [label]="folder.name"></bit-option>
+              }
+            </bit-select>
+          </bit-form-field>
+        </bit-card>
+      </section>
+      <section>
+        <bit-section-header>
+          <h2 bitTypography="h6">{{ "setUriMatchRule" | i18n }}</h2>
+        </bit-section-header>
+        <bit-card>
+          <bit-form-field disableMargin>
+            <bit-label>https://github.com/login</bit-label>
+            <bit-select data-testid="match-select" ngModel="default">
+              <bit-option value="default" label="默认（跟随全局：主机）"></bit-option>
+              <bit-option value="base" label="基础域名"></bit-option>
+              <bit-option value="host" label="主机"></bit-option>
+              <bit-option value="starts" label="开始于"></bit-option>
+              <bit-option value="exact" label="精确"></bit-option>
+              <bit-option value="never" label="从不"></bit-option>
+            </bit-select>
+          </bit-form-field>
+        </bit-card>
+      </section>
+    </popup-page>
+  }
+  @case ("generic-new") {
+    <popup-page>
+      <popup-header slot="header" pageTitle="添加通用密码"></popup-header>
+      <app-generic-password-panel
+        [initialName]="'门禁'"
+        [initialContent]="'抽屉第二格\n备用问前台'"
+        [folders]="folders"
+        [startRevealed]="true"
+      />
+    </popup-page>
+  }
+  @case ("generic-view") {
+    <popup-page>
+      <popup-header slot="header" pageTitle="门禁"></popup-header>
+      <app-generic-password-panel
+        viewOnly
+        [initialContent]="'抽屉第二格\n备用问前台'"
+        [startRevealed]="true"
+      />
+    </popup-page>
+  }
+}

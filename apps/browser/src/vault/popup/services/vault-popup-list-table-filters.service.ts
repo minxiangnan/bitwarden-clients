@@ -41,6 +41,11 @@ import {
   DIALOG_CIPHER_MENU_ITEMS,
 } from "@bitwarden/common/vault/types/cipher-menu-items";
 import { CipherViewLikeUtils } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
+import {
+  GENERIC_PASSWORD_FILTER,
+  isGenericPassword,
+  PopupTypeFilter,
+} from "@bitwarden/common/vault/utils/generic-password";
 import { getNestedFolderTree } from "@bitwarden/common/vault/utils/folder-utils";
 import { ChipFilterOption, getAvatarDefaultColor } from "@bitwarden/components";
 import {
@@ -64,7 +69,7 @@ interface CachedTableFilterState {
   organizationIds?: string[];
   collectionIds?: string[];
   folderIds?: string[];
-  cipherType?: CipherType | null;
+  cipherType?: PopupTypeFilter | null;
   /** Selected option IDs of each contributed chip (`VAULT_ITEM_FILTER`), keyed by its `key`. */
   contributedFilterIds?: Record<string, string[]>;
 }
@@ -344,7 +349,7 @@ export class VaultPopupListTableFiltersService {
    * Call this whenever the table's `filterValues` signal emits a new value.
    */
   saveFilters(values: {
-    cipherType?: CipherType | null;
+    cipherType?: PopupTypeFilter | null;
     organization?: string[];
     collection?: string[];
     folder?: string[];
@@ -378,7 +383,7 @@ export class VaultPopupListTableFiltersService {
    * that no longer names a real option (e.g. a deleted folder), and completes.
    */
   restoreFilters$(): Observable<{
-    cipherType?: CipherType | null;
+    cipherType?: PopupTypeFilter | null;
     organization?: string[];
     collection?: string[];
     folder?: string[];
@@ -397,7 +402,7 @@ export class VaultPopupListTableFiltersService {
       map(([orgOptions, collectionOptions, folderViews, filtersByScope]) => {
         const state = filtersByScope?.[this.activeScopeKey()] ?? {};
         const result: {
-          cipherType?: CipherType | null;
+          cipherType?: PopupTypeFilter | null;
           organization?: string[];
           collection?: string[];
           folder?: string[];
@@ -451,17 +456,23 @@ export class VaultPopupListTableFiltersService {
    * Available cipher types, filtered by vault presence, policy restrictions, and feature flags.
    * Only types that exist in the vault are shown.
    */
-  readonly cipherTypes$: Observable<ChipFilterOption<CipherType>[]> = combineLatest([
+  readonly cipherTypes$: Observable<ChipFilterOption<PopupTypeFilter>[]> = combineLatest([
     this.restrictedItemTypesService.restricted$,
     this.configService.getFeatureFlag$(FeatureFlag.PM32009NewItemTypes),
     this.fullCipherListViews$,
   ]).pipe(
     map(([restrictedTypes, allowNewItemTypes, ciphers]) => {
-      const presentTypes = new Set((ciphers ?? []).map((c) => CipherViewLikeUtils.getType(c)));
+      const list = ciphers ?? [];
+      const presentTypes = new Set(list.map((c) => CipherViewLikeUtils.getType(c)));
+      const hasPlainNote = list.some(
+        (cipher) =>
+          CipherViewLikeUtils.getType(cipher) === CipherType.SecureNote &&
+          !isGenericPassword(cipher),
+      );
       const cipherMenuItems = allowNewItemTypes ? DIALOG_CIPHER_MENU_ITEMS : CIPHER_MENU_ITEMS;
-      return cipherMenuItems
+      const options: ChipFilterOption<PopupTypeFilter>[] = cipherMenuItems
         .filter((item) => {
-          if (!presentTypes.has(item.type)) {
+          if (item.type === CipherType.SecureNote ? !hasPlainNote : !presentTypes.has(item.type)) {
             return false;
           }
           const restriction = restrictedTypes.find((r) => r.cipherType === item.type);
@@ -471,6 +482,15 @@ export class VaultPopupListTableFiltersService {
           value: item.type,
           label: this.i18nService.t(item.labelKey),
         }));
+      if (list.some((cipher) => isGenericPassword(cipher))) {
+        const noteIndex = options.findIndex((option) => option.value === CipherType.SecureNote);
+        options.splice(noteIndex < 0 ? options.length : noteIndex + 1, 0, {
+          value: GENERIC_PASSWORD_FILTER,
+          label: this.i18nService.t("typeGenericPassword"),
+          icon: "bwi-lock" as const,
+        });
+      }
+      return options;
     }),
   );
 

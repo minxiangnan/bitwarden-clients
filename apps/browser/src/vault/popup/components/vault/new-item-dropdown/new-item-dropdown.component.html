@@ -28,6 +28,12 @@
         <i [class]="`bwi ${menuItem.icon}`" slot="start" aria-hidden="true"></i>
         {{ menuItem.labelKey | i18n }}
       </a>
+      @if (menuItem.type === cipherType.Login) {
+        <a bitMenuItem [routerLink]="['/add-cipher']" [queryParams]="genericQueryParams()">
+          <i class="bwi bwi-lock" slot="start" aria-hidden="true"></i>
+          {{ "typeGenericPassword" | i18n }}
+        </a>
+      }
     }
     @if ((cipherMenuItems$ | async)?.length) {
       <bit-menu-divider></bit-menu-divider>

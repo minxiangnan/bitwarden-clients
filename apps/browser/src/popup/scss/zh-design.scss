@@ -167,8 +167,16 @@ bit-form-field select[bitinput] {
 
 [bitfieldcontainer] {
   background: var(--zh-surface) !important;
-  border-color: var(--zh-input) !important;
+  border-color: var(--zh-line) !important;
+  border-width: 1px !important;
   border-radius: 12px !important;
+  box-shadow: none !important;
+}
+
+/* Idle fields stay a warm line. Terracotta is the focus ring, not the resting border. */
+[bitfieldcontainer]:has(input[readonly], textarea[readonly]) {
+  border-color: transparent !important;
+  background: transparent !important;
   box-shadow: none !important;
 }
 
@@ -186,9 +194,139 @@ select[bitinput]:focus {
   outline: none;
 }
 
-[bitfieldcontainer]:focus-within {
+[bitfieldcontainer]:focus-within:not(:has(input[readonly], textarea[readonly])) {
   border-color: var(--zh-primary) !important;
   box-shadow: 0 0 0 3px rgb(194 85 45 / 0.16);
+}
+
+input[type="password"],
+textarea[data-zh-secret],
+[data-zh-secret] {
+  color: var(--zh-ink) !important;
+  -webkit-text-fill-color: var(--zh-ink);
+  caret-color: var(--zh-ink);
+}
+
+[data-zh-secret][data-zh-masked] {
+  -webkit-text-security: disc;
+}
+
+bit-form-field button[biticonbutton],
+bit-form-field .bwi {
+  color: var(--zh-ink);
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--zh-primary);
+}
+
+[data-zh-risk] {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0 !important;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #f8e7c8;
+  color: #8a5a12 !important;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.theme_dark [data-zh-risk] {
+  background: #4a3420;
+  color: #f0c48a !important;
+}
+
+[data-zh-risk] .bwi {
+  color: #c4842a;
+  font-size: 16px;
+}
+
+[data-zh-risk-action] {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: transparent;
+  color: #8a5a12 !important;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.theme_dark [data-zh-risk-action] {
+  color: #f0c48a !important;
+}
+
+[data-zh-readonly-row] {
+  padding: 2px 12px 4px;
+}
+
+[data-zh-readonly-row] [data-zh-secret] {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--zh-ink);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+/* Closed selects: cream fill, ink text, theme chevron. Open rows use the same warm highlight. */
+.ng-select .ng-select-container {
+  background: var(--zh-surface) !important;
+  color: var(--zh-ink) !important;
+  border: 0 !important;
+  min-height: 40px;
+  box-shadow: none !important;
+}
+
+.ng-select .ng-placeholder,
+.ng-select .ng-value,
+.ng-select .ng-input > input {
+  color: var(--zh-ink) !important;
+}
+
+.ng-select .ng-arrow {
+  border-color: var(--zh-muted) !important;
+}
+
+.ng-dropdown-panel {
+  background: var(--zh-surface) !important;
+  border: 1px solid var(--zh-line) !important;
+  border-radius: 12px !important;
+  box-shadow: var(--zh-shadow) !important;
+}
+
+.ng-dropdown-panel .ng-option {
+  background: var(--zh-surface) !important;
+  color: var(--zh-ink) !important;
+}
+
+.ng-dropdown-panel .ng-option.ng-option-marked,
+.ng-dropdown-panel .ng-option.ng-option-selected,
+.ng-dropdown-panel .ng-option.ng-option-selected.ng-option-marked {
+  background: var(--zh-primary-soft) !important;
+  color: var(--zh-ink) !important;
+}
+
+select[bitinput] {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 36px 8px 12px;
+  border: 1px solid var(--zh-line);
+  border-radius: 12px;
+  appearance: none;
+  background-color: var(--zh-surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%239E8676' d='M1.4.6 6 5.2 10.6.6 12 2 6 8 0 2z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 12px 8px;
+  color: var(--zh-ink);
+}
+
+.theme_dark select[bitinput] {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23C4A894' d='M1.4.6 6 5.2 10.6.6 12 2 6 8 0 2z'/%3E%3C/svg%3E");
 }
 
 [data-zh-uri-match] {

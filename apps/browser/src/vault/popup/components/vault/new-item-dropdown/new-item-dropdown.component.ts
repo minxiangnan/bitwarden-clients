@@ -104,6 +104,13 @@ export class NewItemDropdownComponent implements OnInit {
     };
   }
 
+  genericQueryParams(): AddEditQueryParams {
+    return {
+      ...this.buildQueryParams(CipherType.SecureNote),
+      generic: "1",
+    };
+  }
+
   openFolderDialog() {
     AddEditFolderDialogComponent.open(this.dialogService);
   }

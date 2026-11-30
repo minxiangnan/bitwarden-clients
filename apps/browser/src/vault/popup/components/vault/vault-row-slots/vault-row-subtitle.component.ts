@@ -7,6 +7,11 @@ import {
   CipherViewLike,
   CipherViewLikeUtils,
 } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
+import {
+  genericPasswordContent,
+  genericPasswordSummary,
+  isGenericPassword,
+} from "@bitwarden/common/vault/utils/generic-password";
 
 import { VAULT_ROW_SUBTITLE, VaultRowSubtitle } from "./vault-row-subtitle.token";
 
@@ -18,6 +23,8 @@ import { VAULT_ROW_SUBTITLE, VaultRowSubtitle } from "./vault-row-subtitle.token
 })
 export class VaultRowSubtitleComponent {
   readonly cipher = input<CipherViewLike | null>(null);
+  /** When false, a generic password row shows a mask instead of its first line. */
+  readonly revealGeneric = input(false);
 
   private readonly i18nService = inject(I18nService);
   private readonly provider: VaultRowSubtitle | null = inject(VAULT_ROW_SUBTITLE, {
@@ -37,6 +44,12 @@ export class VaultRowSubtitleComponent {
     const cipher = this.cipher();
     if (cipher == null) {
       return "";
+    }
+    if (isGenericPassword(cipher)) {
+      if (!this.revealGeneric()) {
+        return "••••••";
+      }
+      return genericPasswordSummary(genericPasswordContent(CipherViewLikeUtils.getNotes(cipher)));
     }
     return this.contributed() ?? CipherViewLikeUtils.subtitle(cipher, this.i18nService) ?? "";
   });

@@ -2,18 +2,14 @@
   <div bitDialogContent class="tw-flex tw-flex-col tw-gap-3">
     <p data-zh-uri-hint>{{ "uriMatchDialogHint" | i18n: globalName }}</p>
     @for (uri of uris; track $index) {
-      <label class="tw-flex tw-flex-col tw-gap-1">
-        <span class="tw-truncate tw-text-xs tw-text-main">{{ uri.uri || ("website" | i18n) }}</span>
-        <select
-          data-zh-uri-match
-          data-testid="uri-match-select"
-          [formControl]="form.controls[$index]"
-        >
+      <bit-form-field>
+        <bit-label class="tw-truncate">{{ uri.uri || ("website" | i18n) }}</bit-label>
+        <bit-select data-testid="uri-match-select" [formControl]="form.controls[$index]">
           @for (option of options; track option.value) {
-            <option [value]="option.value">{{ option.label }}</option>
+            <bit-option [value]="option.value" [label]="option.label"></bit-option>
           }
-        </select>
-      </label>
+        </bit-select>
+      </bit-form-field>
     }
     <p data-zh-uri-meaning>{{ "uriMatchMeanings" | i18n }}</p>
   </div>

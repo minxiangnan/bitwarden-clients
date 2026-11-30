@@ -14,6 +14,8 @@ import {
   DialogModule,
   DialogRef,
   DialogService,
+  FormFieldModule,
+  SelectModule,
 } from "@bitwarden/components";
 
 import {
@@ -38,7 +40,14 @@ export type UriMatchDialogResult = {
   selector: "app-uri-match-dialog",
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonModule, DialogModule, JslibModule, ReactiveFormsModule],
+  imports: [
+    ButtonModule,
+    DialogModule,
+    JslibModule,
+    ReactiveFormsModule,
+    FormFieldModule,
+    SelectModule,
+  ],
   templateUrl: "./uri-match-dialog.component.html",
 })
 export class UriMatchDialogComponent {
