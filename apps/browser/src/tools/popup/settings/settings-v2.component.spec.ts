@@ -218,7 +218,8 @@ describe("SettingsV2Component", () => {
     ) as HTMLElement;
     const about = newer.nativeElement.querySelector("[data-testid=settings-about]") as HTMLElement;
     expect(row.textContent).toContain("9.9.9");
-    expect(row.textContent).toContain("authenticatorNewVersion");
+    expect(row.textContent).toContain("authenticatorUpdateBadge");
+    expect(row.querySelector("[data-zh-update-pill]")).not.toBeNull();
     expect(about.textContent).not.toContain("9.9.9");
     expect(newer.nativeElement.querySelector("[data-testid=settings-update-dot]")).not.toBeNull();
     row.click();

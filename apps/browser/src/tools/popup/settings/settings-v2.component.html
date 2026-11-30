@@ -181,12 +181,8 @@
         >
           @if (updateNotice(); as current) {
             <span data-zh-update-dot data-testid="settings-update-dot" aria-hidden="true"></span>
-            <span
-              class="tw-text-xs tw-font-semibold"
-              data-zh-update-version
-              data-testid="settings-update-version"
-            >
-              {{ "authenticatorNewVersion" | i18n }} {{ current.version }}
+            <span data-zh-update-pill data-testid="settings-update-version">
+              {{ "authenticatorUpdateBadge" | i18n }} {{ current.version }}
             </span>
           } @else {
             <span

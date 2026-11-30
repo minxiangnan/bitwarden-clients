@@ -61,6 +61,7 @@ import BrowserPopupUtils from "../platform/browser/browser-popup-utils";
 import { PopupCompactModeService } from "../platform/popup/layout/popup-compact-mode.service";
 import { PopupSizeService } from "../platform/popup/layout/popup-size.service";
 import { initPopupClosedListener } from "../platform/services/popup-view-cache-background.service";
+import { checkForExtensionUpdate } from "../platform/update/extension-update-background";
 
 import { routerTransition } from "./app-routing.animations";
 
@@ -134,6 +135,9 @@ export class AppComponent implements OnInit, OnDestroy {
 
   async ngOnInit() {
     initPopupClosedListener();
+    // Stored result drives the settings row and the tab dot. A check inside
+    // the six hour window reads storage and does not call GitHub again.
+    void checkForExtensionUpdate().catch((): void => undefined);
 
     this.compactModeService.init();
     await this.popupSizeService.setHeight();

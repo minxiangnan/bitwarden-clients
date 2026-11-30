@@ -30,8 +30,19 @@ import { BiometricsService, BiometricStateService, KeyService } from "@bitwarden
 
 import { PopupCompactModeService } from "../platform/popup/layout/popup-compact-mode.service";
 import { PopupSizeService } from "../platform/popup/layout/popup-size.service";
+import { checkForExtensionUpdate } from "../platform/update/extension-update-background";
 
 import { AppComponent } from "./app.component";
+
+jest.mock("../platform/update/extension-update-background", () => ({
+  checkForExtensionUpdate: jest.fn().mockResolvedValue({
+    ok: true,
+    statusText: "",
+    noticeVersion: null,
+    notice: null,
+    failure: null,
+  }),
+}));
 
 describe("AppComponent (browser popup)", () => {
   let component: AppComponent;
@@ -142,6 +153,7 @@ describe("AppComponent (browser popup)", () => {
 
     expect(premiumCheckoutPendingService.consumeCheckoutPending).toHaveBeenCalledWith(userId);
     expect(syncService.fullSync).toHaveBeenCalledWith(true);
+    expect(checkForExtensionUpdate).toHaveBeenCalledWith();
   });
 
   it("does not sync when no premium checkout was pending", async () => {

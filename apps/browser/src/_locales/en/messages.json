@@ -9810,6 +9810,9 @@
   "authenticatorNewVersion": {
     "message": "Latest version"
   },
+  "authenticatorUpdateBadge": {
+    "message": "Update available"
+  },
   "authenticatorUpdateFailed": {
     "message": "Could not check for updates. Check your connection and try again."
   },
