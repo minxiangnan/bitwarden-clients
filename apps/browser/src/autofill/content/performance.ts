@@ -40,8 +40,9 @@ function resolveNames(name: string): PerfNames {
     namesCache[name] = names;
     namesCacheSize++;
     if (namesCacheSize === NAMES_CACHE_WARN_THRESHOLD) {
+      // console.debug stays off the chrome://extensions Errors panel.
       // eslint-disable-next-line no-console -- this is running in a content-script; `LogService` is unavailable
-      console.warn(
+      console.debug(
         `[perf] ${NAMES_CACHE_WARN_THRESHOLD} unique measurement names registered. ` +
           "This cache is not bounded — ensure names are static, not dynamically generated.",
       );

@@ -109,11 +109,15 @@ async function openMore(page: Page, name: string) {
     .first();
   const button = item.getByRole("button", { name: "更多选项" });
   const menu = page.getByRole("menu");
+  await button.scrollIntoViewIfNeeded();
   await button.click();
-  if (!(await menu.isVisible())) {
+  try {
+    // A second click toggles the menu shut, so wait before retrying.
+    await expect(menu).toBeVisible({ timeout: 2_000 });
+  } catch {
     await button.click();
+    await expect(menu).toBeVisible();
   }
-  await expect(menu).toBeVisible();
 }
 
 async function goBack(page: Page) {
@@ -831,7 +835,7 @@ test("passwords are visible by default and the eye can hide them", async ({
   }
 });
 
-test("the run has no uncaught page errors or console errors", async ({ sink }) => {
+test("the run has no extension error or warning", async ({ sink }) => {
   expect(sink.pageErrors, sink.pageErrors.join("\n")).toEqual([]);
   expect(sink.errors, sink.errors.join("\n")).toEqual([]);
 });

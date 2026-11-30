@@ -989,12 +989,12 @@ describe("CollectAutofillContentService", () => {
       expect(passwordInputWithOpid).toEqual(passwordInput);
     });
 
-    it("returns the first of the element with an `opid` value matching the passed value and emits a console warning if multiple fields contain the same `opid`", () => {
+    it("returns the first of the element with an `opid` value matching the passed value and debug-logs if multiple fields contain the same `opid`", () => {
       const textInput = document.querySelector('input[type="text"]') as FormElementWithAttribute;
       const passwordInput = document.querySelector(
         'input[type="password"]',
       ) as FormElementWithAttribute;
-      jest.spyOn(console, "warn").mockImplementationOnce(jest.fn());
+      jest.spyOn(console, "debug").mockImplementationOnce(jest.fn());
       textInput.opid = "__1";
       passwordInput.opid = "__1";
 
@@ -1005,7 +1005,7 @@ describe("CollectAutofillContentService", () => {
       expect(elementWithOpid1).toEqual(textInput);
       expect(elementWithOpid1).not.toEqual(passwordInput);
       // eslint-disable-next-line no-console
-      expect(console.warn).toHaveBeenCalledWith("More than one element found with opid __1");
+      expect(console.debug).toHaveBeenCalledWith("More than one element found with opid __1");
     });
 
     it("returns the element at the index position (parsed from passed opid) of all AutofillField elements when the passed opid value cannot be found", () => {
