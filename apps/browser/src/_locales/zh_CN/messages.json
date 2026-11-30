@@ -9728,7 +9728,10 @@
     "message": "发现新版本"
   },
   "authenticatorUpdateDownload": {
-    "message": "下载"
+    "message": "立即更新"
+  },
+  "authenticatorUpdateLater": {
+    "message": "稍后"
   },
   "authenticatorNewVersion": {
     "message": "新版本"
