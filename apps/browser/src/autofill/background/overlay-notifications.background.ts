@@ -611,7 +611,8 @@ export class OverlayNotificationsBackground implements OverlayNotificationsBackg
       }
     }
 
-    this.clearCompletedWebRequest(requestId, tab.id);
+    const passwordless = !(modifyLoginData.password || modifyLoginData.newPassword);
+    this.clearCompletedWebRequest(requestId, tab.id, passwordless);
     return results.join(" ");
   };
 
@@ -681,10 +682,15 @@ export class OverlayNotificationsBackground implements OverlayNotificationsBackg
   private clearCompletedWebRequest = (
     requestId: chrome.webRequest.WebRequestDetails["requestId"],
     tabId: chrome.tabs.Tab["id"],
+    keepCapturedUsername = false,
   ) => {
     this.activeFormSubmissionRequests.delete(requestId);
     this.modifyLoginCipherFormData.delete(tabId);
-    this.capturedUsernames.delete(tabId);
+    // A username-only first step must survive until the password step. Clearing
+    // it when that request completes drops two-step logins such as Google.
+    if (!keepCapturedUsername) {
+      this.capturedUsernames.delete(tabId);
+    }
     this.websiteOriginsWithFields.delete(tabId);
     this.setupWebRequestsListeners();
   };

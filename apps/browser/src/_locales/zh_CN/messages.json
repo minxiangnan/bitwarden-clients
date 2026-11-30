@@ -1489,6 +1489,17 @@
   "notificationChangeSave": {
     "message": "更新"
   },
+  "notificationUpdateConfirm": {
+    "message": "确认更新"
+  },
+  "notificationUpdateConfirmBody": {
+    "message": "将用新密码覆盖「$ACCOUNT$」的旧密码。",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
   "notificationUnlockDesc": {
     "message": "解锁 Bitwarden 密码库以完成自动填充请求。"
   },

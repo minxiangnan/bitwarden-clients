@@ -66,7 +66,8 @@ const actionButtonStyles = ({
   justify-content: center;
   border: 1px solid transparent;
   border-radius: ${border.radius.full};
-  padding: ${spacing["1"]} ${spacing["3"]};
+  min-height: 36px;
+  padding: ${spacing["2"]} ${spacing["4"]};
   width: ${fullWidth ? "100%" : "auto"};
   overflow: hidden;
   text-align: center;

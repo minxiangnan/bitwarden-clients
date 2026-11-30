@@ -1,4 +1,4 @@
-import { render } from "lit";
+import { html, render } from "lit";
 
 import { Theme, ThemeTypes } from "@bitwarden/common/platform/enums";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
@@ -6,6 +6,7 @@ import type { FolderView } from "@bitwarden/common/vault/models/view/folder.view
 
 import { sendRuntimeMessage } from "../../platform/browser/runtime-channel";
 import { NotificationCipherData } from "../content/components/cipher/types";
+import { themes } from "../content/components/constants/styles";
 import { CollectionView, I18n, OrgView } from "../content/components/common-types";
 import { AtRiskNotification } from "../content/components/notification/at-risk-password/container";
 import { NotificationConfirmationContainer } from "../content/components/notification/confirmation/container";
@@ -303,8 +304,65 @@ async function initNotificationBar(message: NotificationBarWindowMessage) {
 
   function handleEditOrUpdateAction(e: Event) {
     e.preventDefault();
-    sendSaveCipherMessage(selectedCipherSignal.get(), notificationType === NotificationTypes.Add);
+    const cipherId = selectedCipherSignal.get();
+    if (notificationType !== NotificationTypes.Change || !cipherId) {
+      sendSaveCipherMessage(cipherId, notificationType === NotificationTypes.Add);
+      return;
+    }
+    const cipher = (notificationBarIframeInitData.ciphers ?? []).find(
+      (item) => item.id === cipherId,
+    );
+    renderOverwriteConfirm(cipherId, cipher);
   }
+}
+
+function renderOverwriteConfirm(cipherId: string, cipher?: NotificationCipherData) {
+  const theme = getResolvedTheme(notificationBarIframeInitData.theme ?? ThemeTypes.Light);
+  const palette = themes[theme];
+  const account = [cipher?.name, cipher?.login?.username].filter(Boolean).join(" · ") || "此账号";
+  const message =
+    chrome.i18n.getMessage("notificationUpdateConfirmBody", account) ||
+    `将用新密码覆盖「${account}」的旧密码。`;
+  const confirmLabel = chrome.i18n.getMessage("notificationUpdateConfirm") || "确认更新";
+  const cancelLabel = chrome.i18n.getMessage("cancel") || "取消";
+  const confirm = (event: Event) => {
+    event.preventDefault();
+    sendSaveCipherMessage(cipherId, false);
+  };
+  const cancel = (event: Event) => {
+    event.preventDefault();
+    void initNotificationBar({
+      command: "initNotificationBar",
+      initData: notificationBarIframeInitData,
+    });
+  };
+
+  render(
+    html`<div
+      data-testid="update-confirm"
+      style=${`box-sizing:border-box;width:400px;padding:16px;border:1px solid ${palette.secondary["300"]};border-radius:16px;background:${palette.background.DEFAULT};color:${palette.text.main};font:14px/20px Inter,sans-serif;box-shadow:-2px 4px 6px ${palette.shadow}`}
+    >
+      <p style="margin:0 0 16px">${message}</p>
+      <div style="display:flex;justify-content:flex-end;gap:8px">
+        <button
+          type="button"
+          style=${`min-height:36px;padding:8px 16px;border:1px solid ${palette.secondary["300"]};border-radius:999px;background:transparent;color:${palette.text.main};cursor:pointer`}
+          @click=${cancel}
+        >
+          ${cancelLabel}
+        </button>
+        <button
+          type="button"
+          data-testid="update-confirm-accept"
+          style=${`min-height:36px;padding:8px 16px;border:0;border-radius:999px;background:${palette.primary["600"]};color:${palette.text.contrast};cursor:pointer;font-weight:500`}
+          @click=${confirm}
+        >
+          ${confirmLabel}
+        </button>
+      </div>
+    </div>`,
+    document.body,
+  );
 }
 
 function handleChangePasswordClick(e: Event) {

@@ -47,7 +47,9 @@ const badgeButtonStyles = ({ disabled, theme }: { disabled: boolean; theme: Them
 
   user-select: none;
   border-radius: ${border.radius.full};
-  padding: ${spacing["1"]} ${spacing["2"]};
+  min-height: 28px;
+  padding: ${spacing["1.5"]} ${spacing["3"]};
+  font-size: 13px;
   max-height: fit-content;
   overflow: hidden;
   text-align: center;
