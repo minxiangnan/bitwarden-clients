@@ -949,6 +949,41 @@ bit-bottom-navigation button {
   letter-spacing: 0.04em;
 }
 
+[data-zh-update-dot] {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--zh-primary);
+}
+
+[data-zh-update-version] {
+  color: var(--zh-primary);
+}
+
+[data-zh-update-panel] {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 4px 4px 8px;
+}
+
+[data-zh-update-versions] {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+[data-zh-update-versions] p {
+  margin: 0;
+}
+
+[data-zh-update-arrow] {
+  color: var(--zh-muted);
+  font-size: 16px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   button[bitbutton]:active {
     transform: none;

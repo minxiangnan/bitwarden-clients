@@ -157,7 +157,7 @@ describe("SettingsV2Component", () => {
     expect(el.querySelector("bit-callout")).toBeNull();
   });
 
-  it("puts the version on the about row and does not show an update card", async () => {
+  it("puts the version on the check-update row and does not show an update card", async () => {
     mockBillingState.hasPremiumFromAnySource$.mockReturnValue(of(false));
     pushActiveAccount();
 
@@ -165,20 +165,24 @@ describe("SettingsV2Component", () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
+    const check = fixture.nativeElement.querySelector(
+      "[data-testid=settings-check-update]",
+    ) as HTMLElement;
     const about = fixture.nativeElement.querySelector(
       "[data-testid=settings-about]",
     ) as HTMLElement;
-    const text = about.textContent ?? "";
 
-    expect(text).toContain("about");
-    expect(text).toContain(AUTHENTICATOR_RELEASE_VERSION);
-    expect(fixture.nativeElement.querySelector("[data-testid=settings-about-dot]")).toBeNull();
-    expect(fixture.nativeElement.textContent).not.toContain("检查更新");
+    expect(check.textContent).toContain("authenticatorCheckUpdate");
+    expect(check.textContent).toContain(AUTHENTICATOR_RELEASE_VERSION);
+    expect(about.textContent).toContain("about");
+    expect(about.textContent).not.toContain(AUTHENTICATOR_RELEASE_VERSION);
+    expect(fixture.nativeElement.querySelector("[data-testid=settings-update-dot]")).toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain("发现新版本");
     expect(fixture.nativeElement.innerHTML).not.toContain("rgb(0, 0, 0)");
     expect(checkForExtensionUpdate).toHaveBeenCalledWith({ maxAgeMs: SETTINGS_UPDATE_CACHE_MS });
   });
 
-  it("opens about when this build is current, and a dialog when a newer one is stored", async () => {
+  it("opens the check-update page, and shows a new version only on that row", async () => {
     mockBillingState.hasPremiumFromAnySource$.mockReturnValue(of(false));
     pushActiveAccount();
 
@@ -189,7 +193,13 @@ describe("SettingsV2Component", () => {
     (
       current.nativeElement.querySelector("[data-testid=settings-about]") as HTMLButtonElement
     ).click();
+    (
+      current.nativeElement.querySelector(
+        "[data-testid=settings-check-update]",
+      ) as HTMLButtonElement
+    ).click();
     expect(router.navigate).toHaveBeenCalledWith(["/about"]);
+    expect(router.navigate).toHaveBeenCalledWith(["/check-update"]);
     expect(dialogService.open).not.toHaveBeenCalled();
     current.destroy();
 
@@ -203,11 +213,17 @@ describe("SettingsV2Component", () => {
     );
     const newer = TestBed.createComponent(SettingsV2Component);
     newer.detectChanges();
-    const row = newer.nativeElement.querySelector("[data-testid=settings-about]") as HTMLElement;
+    const row = newer.nativeElement.querySelector(
+      "[data-testid=settings-check-update]",
+    ) as HTMLElement;
+    const about = newer.nativeElement.querySelector("[data-testid=settings-about]") as HTMLElement;
     expect(row.textContent).toContain("9.9.9");
-    expect(newer.nativeElement.querySelector("[data-testid=settings-about-dot]")).not.toBeNull();
+    expect(row.textContent).toContain("authenticatorNewVersion");
+    expect(about.textContent).not.toContain("9.9.9");
+    expect(newer.nativeElement.querySelector("[data-testid=settings-update-dot]")).not.toBeNull();
     row.click();
-    expect(dialogService.open).toHaveBeenCalled();
+    expect(router.navigate).toHaveBeenCalledWith(["/check-update"]);
+    expect(dialogService.open).not.toHaveBeenCalled();
   });
 
   it("hides the premium callout when user HAS premium", async () => {

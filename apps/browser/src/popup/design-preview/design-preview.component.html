@@ -18,7 +18,7 @@
   </popup-page>
 } @else {
   <popup-page>
-    <popup-header slot="header" [pageTitle]="title()"></popup-header>
+    <popup-header slot="header" [pageTitle]="title()" [showBackButton]="showBack()"></popup-header>
 
     @switch (screen()) {
       @case ("login") {
@@ -90,26 +90,95 @@
         <bit-item-group>
           <bit-item>
             <button type="button" bit-item-content>
-              <bit-icon slot="start" name="bwi-lock" aria-hidden="true"></bit-icon>
-              账户安全
-              <bit-icon slot="end" name="bwi-angle-right" aria-hidden="true"></bit-icon>
+              <i slot="start" class="bwi bwi-brush" aria-hidden="true"></i>
+              外观
+              <i slot="end" class="bwi bwi-angle-right" aria-hidden="true"></i>
+            </button>
+          </bit-item>
+          <bit-item>
+            <button type="button" bit-item-content data-testid="settings-check-update">
+              <i slot="start" class="bwi bwi-refresh" aria-hidden="true"></i>
+              检查更新
+              <span slot="end" class="tw-text-xs tw-font-normal tw-text-muted">1.3.9</span>
+              <i slot="end" class="bwi bwi-angle-right" aria-hidden="true"></i>
             </button>
           </bit-item>
           <bit-item>
             <button type="button" bit-item-content>
-              <bit-icon slot="start" name="bwi-check-circle" aria-hidden="true"></bit-icon>
-              自动填充
-              <bit-icon slot="end" name="bwi-angle-right" aria-hidden="true"></bit-icon>
-            </button>
-          </bit-item>
-          <bit-item>
-            <button type="button" bit-item-content>
-              <bit-icon slot="start" name="bwi-info-circle" aria-hidden="true"></bit-icon>
+              <i slot="start" class="bwi bwi-info-circle" aria-hidden="true"></i>
               关于
-              <bit-icon slot="end" name="bwi-angle-right" aria-hidden="true"></bit-icon>
+              <i slot="end" class="bwi bwi-angle-right" aria-hidden="true"></i>
             </button>
           </bit-item>
         </bit-item-group>
+      }
+      @case ("settings-update") {
+        <bit-item-group>
+          <bit-item>
+            <button type="button" bit-item-content>
+              <i slot="start" class="bwi bwi-brush" aria-hidden="true"></i>
+              外观
+              <i slot="end" class="bwi bwi-angle-right" aria-hidden="true"></i>
+            </button>
+          </bit-item>
+          <bit-item>
+            <button type="button" bit-item-content data-testid="settings-check-update">
+              <i slot="start" class="bwi bwi-refresh" aria-hidden="true"></i>
+              检查更新
+              <span
+                slot="end"
+                class="tw-inline-flex tw-shrink-0 tw-items-center tw-gap-1.5 tw-whitespace-nowrap"
+              >
+                <span data-zh-update-dot aria-hidden="true"></span>
+                <span class="tw-text-xs tw-font-semibold" data-zh-update-version>新版本 1.4.0</span>
+              </span>
+              <i slot="end" class="bwi bwi-angle-right" aria-hidden="true"></i>
+            </button>
+          </bit-item>
+          <bit-item>
+            <button type="button" bit-item-content>
+              <i slot="start" class="bwi bwi-info-circle" aria-hidden="true"></i>
+              关于
+              <i slot="end" class="bwi bwi-angle-right" aria-hidden="true"></i>
+            </button>
+          </bit-item>
+        </bit-item-group>
+      }
+      @case ("check-update") {
+        <div data-zh-update-panel>
+          <div>
+            <p class="tw-m-0 tw-text-sm tw-font-semibold tw-text-main">已是最新版本</p>
+            <p class="tw-mb-0 tw-mt-1 tw-text-xs tw-text-muted">1.3.9</p>
+          </div>
+          <button bitButton type="button" buttonType="primary" class="tw-self-start">
+            立即检查
+          </button>
+        </div>
+      }
+      @case ("check-update-new") {
+        <div data-zh-update-panel>
+          <div data-zh-update-versions>
+            <div>
+              <p class="tw-text-xs tw-text-muted">当前版本</p>
+              <p class="tw-text-lg tw-font-semibold tw-text-main">1.3.9</p>
+            </div>
+            <span data-zh-update-arrow aria-hidden="true">→</span>
+            <div>
+              <p class="tw-text-xs" data-zh-update-version>新版本</p>
+              <p class="tw-text-lg tw-font-semibold" data-zh-update-version>1.4.0</p>
+            </div>
+          </div>
+          <p class="tw-m-0 tw-text-sm tw-leading-5 tw-text-main">
+            密码库增加通用密码。设置里可以检查更新。
+          </p>
+          <a
+            bitButton
+            buttonType="primary"
+            class="tw-self-start"
+            href="https://github.com/minxiangnan/bitwarden-clients/releases/tag/v-zh-authenticator-1.4.0"
+            >下载</a
+          >
+        </div>
       }
       @case ("about") {
         <bit-item-group>

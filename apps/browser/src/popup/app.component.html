@@ -15,7 +15,6 @@
 } @else {
   <div class="tw-h-screen tw-w-screen" appPopupFocusWrap>
     <div [@routerTransition]="getRouteElevation(outlet)" class="tw-size-full">
-      <app-extension-update-banner></app-extension-update-banner>
       <router-outlet #outlet="outlet"></router-outlet>
     </div>
     <bit-toast-container></bit-toast-container>

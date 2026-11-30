@@ -1,0 +1,120 @@
+import { TestBed } from "@angular/core/testing";
+import { RouterTestingModule } from "@angular/router/testing";
+import { mock } from "jest-mock-extended";
+import { of } from "rxjs";
+
+import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
+import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
+import { GlobalStateProvider } from "@bitwarden/state";
+import { FakeGlobalStateProvider } from "@bitwarden/state-test-utils";
+
+import { BrowserApi } from "../../../../platform/browser/browser-api";
+import { AUTHENTICATOR_RELEASE_VERSION } from "../../../../platform/update/extension-update";
+import {
+  checkForExtensionUpdate,
+  watchUpdateNotice,
+} from "../../../../platform/update/extension-update-background";
+
+import { CheckUpdatePageComponent } from "./check-update-page.component";
+
+jest.mock("../../../../platform/update/extension-update-background", () => ({
+  checkForExtensionUpdate: jest.fn(),
+  watchUpdateNotice: jest.fn(),
+}));
+
+describe("CheckUpdatePageComponent", () => {
+  beforeEach(() => {
+    (checkForExtensionUpdate as jest.Mock).mockResolvedValue({
+      ok: true,
+      statusText: "",
+      noticeVersion: null,
+    });
+    (watchUpdateNotice as jest.Mock).mockReturnValue(of(null));
+    TestBed.configureTestingModule({
+      imports: [CheckUpdatePageComponent, RouterTestingModule],
+      providers: [
+        { provide: I18nService, useValue: { t: (key: string) => key } },
+        { provide: GlobalStateProvider, useValue: new FakeGlobalStateProvider() },
+        { provide: PlatformUtilsService, useValue: mock<PlatformUtilsService>() },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    jest.resetAllMocks();
+  });
+
+  it("says this build is current and can check again", async () => {
+    const fixture = TestBed.createComponent(CheckUpdatePageComponent);
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent ?? "";
+    expect(text).toContain("authenticatorUpToDate");
+    expect(text).toContain(AUTHENTICATOR_RELEASE_VERSION);
+    expect(text).toContain("authenticatorCheckNow");
+
+    const button = fixture.nativeElement.querySelector(
+      "[data-testid=check-update-now]",
+    ) as HTMLButtonElement;
+    let finish: (value: unknown) => void = () => undefined;
+    (checkForExtensionUpdate as jest.Mock).mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    button.click();
+    fixture.detectChanges();
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(button.textContent).toContain("authenticatorCheckingUpdate");
+    expect(checkForExtensionUpdate).toHaveBeenCalledWith({ force: true });
+    finish({ ok: false, statusText: "", noticeVersion: null });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(button.getAttribute("aria-disabled")).not.toBe("true");
+    expect(fixture.nativeElement.querySelector("[data-testid=check-update-failed]")).not.toBeNull();
+  });
+
+  it("shows the newer release and links the download to that release page", () => {
+    (watchUpdateNotice as jest.Mock).mockReturnValue(
+      of({
+        version: "1.4.0",
+        notes: "短说明",
+        downloadUrl: "https://example.test/chrome.zip",
+        releaseUrl: "https://example.test/releases/tag/v-zh-authenticator-1.4.0",
+      }),
+    );
+    const fixture = TestBed.createComponent(CheckUpdatePageComponent);
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent ?? "";
+    expect(text).toContain(AUTHENTICATOR_RELEASE_VERSION);
+    expect(text).toContain("1.4.0");
+    expect(text).toContain("短说明");
+    const link = fixture.nativeElement.querySelector(
+      "[data-testid=check-update-download]",
+    ) as HTMLAnchorElement;
+    expect(link.getAttribute("href")).toBe(
+      "https://example.test/releases/tag/v-zh-authenticator-1.4.0",
+    );
+  });
+
+  it("opens the release page for this browser's zip", async () => {
+    const open = jest.spyOn(BrowserApi, "createNewTab").mockResolvedValue(undefined as never);
+    (watchUpdateNotice as jest.Mock).mockReturnValue(
+      of({
+        version: "1.4.0",
+        notes: "",
+        downloadUrl: "https://example.test/chrome.zip",
+        releaseUrl: "https://example.test/releases/tag/v-zh-authenticator-1.4.0",
+      }),
+    );
+    const fixture = TestBed.createComponent(CheckUpdatePageComponent);
+    fixture.detectChanges();
+    const link = fixture.nativeElement.querySelector(
+      "[data-testid=check-update-download]",
+    ) as HTMLAnchorElement;
+    link.click();
+    await fixture.whenStable();
+    expect(open).toHaveBeenCalledWith("https://example.test/releases/tag/v-zh-authenticator-1.4.0");
+  });
+});

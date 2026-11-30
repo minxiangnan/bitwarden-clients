@@ -96,6 +96,7 @@ import { SendCreatedComponent } from "../tools/popup/send-v2/send-created/send-c
 import { SendV2Component } from "../tools/popup/send-v2/send-v2.component";
 import { sendVisibleGuard } from "../tools/popup/send-v2/send-visibility";
 import { AboutPageV2Component } from "../tools/popup/settings/about-page/about-page-v2.component";
+import { CheckUpdatePageComponent } from "../tools/popup/settings/check-update/check-update-page.component";
 import { ExportBrowserV2Component } from "../tools/popup/settings/export/export-browser-v2.component";
 import { ImportBrowserV2Component } from "../tools/popup/settings/import/import-browser-v2.component";
 import { ImportShellBrowserComponent } from "../tools/popup/settings/import/import-shell-browser.component";
@@ -740,6 +741,12 @@ const routes: Routes = [
   {
     path: "about",
     component: AboutPageV2Component,
+    canActivate: [authGuard],
+    data: { elevation: 1 } satisfies RouteDataProperties,
+  },
+  {
+    path: "check-update",
+    component: CheckUpdatePageComponent,
     canActivate: [authGuard],
     data: { elevation: 1 } satisfies RouteDataProperties,
   },
