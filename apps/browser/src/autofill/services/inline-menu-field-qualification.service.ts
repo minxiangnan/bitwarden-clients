@@ -5,6 +5,7 @@ import {
   fieldContainsKeyword,
   getSubmitButtonKeywordsSet,
   isNonLoginUsernameField,
+  isNearestVisibleTextFieldBeforePassword,
   isAmbiguousFieldNonLogin,
   KeywordMatchMode,
 } from "../utils/qualification";
@@ -191,7 +192,12 @@ export class InlineMenuFieldQualificationService implements InlineMenuFieldQuali
       return this.isPasswordFieldForLoginForm(field, pageDetails);
     }
 
-    const isUsernameField = this.isUsernameField(field);
+    // A box named "username" is the usual signal. Pages that omit the name,
+    // autocomplete, and any keyword (a placeholder of `<子用户名>@<主账号 ID>`
+    // does not match the keyword list) still put one visible text input
+    // directly before the password. That input is the account name.
+    const isUsernameField =
+      this.isUsernameField(field) || isNearestVisibleTextFieldBeforePassword(field, pageDetails);
     if (!isUsernameField) {
       return false;
     }

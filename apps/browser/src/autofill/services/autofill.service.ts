@@ -61,6 +61,7 @@ import { AUTOFILL_DENIED, FillOccurred, FillResult } from "../types/fill-result"
 import {
   fieldContainsKeyword,
   isNonLoginUsernameField,
+  nearestVisibleTextFieldBeforePassword,
   KeywordMatchMode,
 } from "../utils/qualification";
 
@@ -989,7 +990,12 @@ export default class AutofillService implements AutofillServiceInterface {
     const login = options.cipher.login;
     let totpToFill: string | undefined =
       options.allowTotpAutofill && options.canAccessTotp ? login?.totp : undefined;
-    if (!totpToFill && options.allowTotpAutofill && this.authenticatorTotpLookup && pageDetails.url) {
+    if (
+      !totpToFill &&
+      options.allowTotpAutofill &&
+      this.authenticatorTotpLookup &&
+      pageDetails.url
+    ) {
       totpToFill = (await this.authenticatorTotpLookup(pageDetails.url)) ?? undefined;
     }
     fillScript.requiresInsecurePageConfirmation = await this.requiresInsecurePageConfirmation(
@@ -2985,8 +2991,24 @@ export default class AutofillService implements AutofillServiceInterface {
       }
     }
 
-    // Prefer a same-form candidate, fall back to any matching field
-    return sameFormCandidate || bestCandidate;
+    // Prefer a same-form candidate, fall back to any matching field.
+    if (sameFormCandidate || bestCandidate) {
+      return sameFormCandidate || bestCandidate;
+    }
+
+    // No keyword and no shared form. The visible text input directly before
+    // the password is still the account name, including when the page left it
+    // readonly to hide it from password managers.
+    const preceding = nearestVisibleTextFieldBeforePassword(pageDetails, passwordField);
+    if (
+      !preceding ||
+      preceding.disabled ||
+      AutofillService.forCustomFieldsOnly(preceding) ||
+      (!canBeHidden && !preceding.viewable)
+    ) {
+      return null;
+    }
+    return preceding;
   }
 
   /**
