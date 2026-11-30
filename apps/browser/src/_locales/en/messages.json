@@ -9832,6 +9832,15 @@
   "authenticatorGroups": {
     "message": "Groups"
   },
+  "authenticatorAllGroups": {
+    "message": "All"
+  },
+  "authenticatorGroupEdit": {
+    "message": "Edit"
+  },
+  "authenticatorGroupFilterEmpty": {
+    "message": "This group has no codes yet."
+  },
   "authenticatorUngrouped": {
     "message": "Ungrouped"
   },
@@ -9866,7 +9875,7 @@
     "message": "Delete group"
   },
   "authenticatorGroupEmpty": {
-    "message": "No groups yet. Create one, then drag codes into it."
+    "message": "No groups yet. Create one, then move a code in from its menu."
   },
   "authenticatorGroupReorderHint": {
     "message": "Press and drag a row to reorder groups."

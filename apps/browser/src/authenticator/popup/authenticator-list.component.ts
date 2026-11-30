@@ -31,11 +31,10 @@ import { formatZhDateTime } from "../../platform/popup/format-zh-datetime";
 import { PopupHeaderComponent } from "../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../platform/popup/layout/popup-page.component";
 import {
-  arrangedForPlacement,
-  authenticatorSections,
-  groupIdFromList,
+  ALL_GROUPS_ID,
+  entriesForGroupChip,
+  groupChips,
   groupIdOf,
-  groupListId,
   isGroupCatalog,
   readGroupCatalog,
 } from "../authenticator-groups";
@@ -167,14 +166,23 @@ export class AuthenticatorListComponent {
     }
     return [...filtered].sort((a, b) => compareByTotpOrder(a, b, this.orderIndex().orderBySecret));
   });
+  protected readonly allGroupsId = ALL_GROUPS_ID;
   protected readonly namedGroups = computed(() => readGroupCatalog(this.state().entries).groups);
-  protected readonly sections = computed(() =>
-    authenticatorSections(this.visible(), this.namedGroups(), {
-      collapsedIds: this.ui.collapsedGroupIds(),
-      searching: this.query().trim() !== "" || this.recentOnly(),
-    }),
+  /** `*` is 全部. An id that was deleted falls back to 全部. */
+  protected readonly selectedGroupId = computed(() => {
+    const id = this.ui.selectedGroupId();
+    if (id === ALL_GROUPS_ID) {
+      return id;
+    }
+    if (id === "") {
+      return this.namedGroups().length === 0 ? ALL_GROUPS_ID : id;
+    }
+    return this.namedGroups().some((group) => group.id === id) ? id : ALL_GROUPS_ID;
+  });
+  protected readonly chips = computed(() => groupChips(this.visible(), this.namedGroups()));
+  protected readonly shown = computed(() =>
+    entriesForGroupChip(this.visible(), this.namedGroups(), this.selectedGroupId()),
   );
-  protected readonly groupListId = groupListId;
 
   constructor() {
     const probe = this.authenticator.confirmServer;
@@ -332,9 +340,13 @@ export class AuthenticatorListComponent {
     return this.query().trim() === "" && !this.recentOnly() && !this.readOnly();
   }
 
-  /** Long-press drag follows the flat custom-order list. Grouped rows use the menu. */
+  /** Long-press drag reorders the rows on screen. It does not change `zh.totp.group`. */
   protected canDrag(): boolean {
     return this.canReorder() && !this.selecting();
+  }
+
+  protected selectGroup(id: string): void {
+    this.ui.selectGroup(id);
   }
 
   protected openGroups(): void {
@@ -426,65 +438,19 @@ export class AuthenticatorListComponent {
   }
 
   protected async drop(event: CdkDragDrop<AuthenticatorEntryView[]>): Promise<void> {
-    if (!this.canDrag()) {
+    if (!this.canDrag() || event.previousIndex === event.currentIndex) {
       return;
     }
     const moved = event.item.data as AuthenticatorEntryView | undefined;
     if (moved == null) {
       return;
     }
-    const sections = this.sections();
-    const sectionOf = (listId: string) =>
-      sections.find((section) => groupListId(section.id) === listId);
-    const source = sectionOf(event.previousContainer.id);
-    const destination = sectionOf(event.container.id);
-    if (source == null || destination == null) {
-      return;
-    }
-    if (event.previousContainer === event.container) {
-      if (event.previousIndex === event.currentIndex) {
-        return;
-      }
-      await this.place(
-        moved,
-        event.currentIndex,
-        source.entries,
-        event.container.element.nativeElement,
-      );
-      return;
-    }
-    const arranged = arrangedForPlacement(destination.entries, moved, event.currentIndex);
-    const writes = placementAfterMove(
-      arranged.entries,
-      moved.id,
-      arranged.destinationIndex,
-      this.orderIndex(),
+    await this.place(
+      moved,
+      event.currentIndex,
+      this.shown(),
+      event.container.element.nativeElement,
     );
-    if (writes == null) {
-      this.toast.showToast({
-        variant: "error",
-        title: null,
-        message: this.i18n.t("authenticatorOrderUnsynced"),
-      });
-      return;
-    }
-    this.busyId.set(moved.id);
-    try {
-      await this.authenticator.placeInGroup(moved, groupIdFromList(event.container.id), writes);
-      await this.refreshOrders();
-    } catch (error) {
-      if (error instanceof TotpOrderCipherMissingError) {
-        this.toast.showToast({
-          variant: "error",
-          title: null,
-          message: this.i18n.t("authenticatorOrderUnsynced"),
-        });
-      } else {
-        this.failSave();
-      }
-    } finally {
-      this.busyId.set(null);
-    }
   }
 
   protected async moveEntry(

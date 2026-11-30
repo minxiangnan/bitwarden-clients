@@ -76,6 +76,7 @@ const previewEntries: AuthenticatorEntryView[] = [
       [
         { id: "work", name: "工作", order: 1000, extras: {} },
         { id: "life", name: "生活", order: 2000, extras: {} },
+        { id: "cloud", name: "腾讯云", order: 3000, extras: {} },
       ],
       { "custom.flag": true },
     ),
