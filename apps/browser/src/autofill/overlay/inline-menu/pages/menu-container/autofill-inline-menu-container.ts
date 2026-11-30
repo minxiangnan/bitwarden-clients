@@ -120,6 +120,9 @@ export class AutofillInlineMenuContainer {
     this.inlineMenuPageIframe = globalThis.document.createElement("iframe");
     this.setElementStyles(this.inlineMenuPageIframe, this.iframeStyles, true);
     for (const [attribute, value] of Object.entries(this.defaultIframeAttributes)) {
+      if (attribute === "src") {
+        continue;
+      }
       this.inlineMenuPageIframe.setAttribute(attribute, value);
     }
     const handleInlineMenuPageIframeLoad = () => {
@@ -127,14 +130,13 @@ export class AutofillInlineMenuContainer {
       this.setupPortMessageListener(message);
     };
     this.inlineMenuPageIframe.addEventListener(EVENTS.LOAD, handleInlineMenuPageIframeLoad);
-    this.inlineMenuPageIframe.src = this.withParentOrigin(message.iframeUrl);
+    globalThis.document.body.appendChild(this.inlineMenuPageIframe);
     this.pageChannel.listen(
       this.inlineMenuPageIframe,
       (origin) => origin === "null" || origin === this.extensionOrigin,
       (data) => commandIs(data, "inlineMenuPageReady"),
     );
-
-    globalThis.document.body.appendChild(this.inlineMenuPageIframe);
+    this.inlineMenuPageIframe.src = this.withParentOrigin(message.iframeUrl);
   }
 
   private announceContainerReady() {
@@ -142,7 +144,11 @@ export class AutofillInlineMenuContainer {
     if (!parentOrigin) {
       return;
     }
-    globalThis.parent.postMessage({ command: "inlineMenuContainerReady" }, parentOrigin);
+    try {
+      globalThis.parent.postMessage({ command: "inlineMenuContainerReady" }, parentOrigin);
+    } catch {
+      // The embedding page navigated. Nothing is listening for this handshake.
+    }
   }
 
   private withParentOrigin(iframeUrl: string): string {

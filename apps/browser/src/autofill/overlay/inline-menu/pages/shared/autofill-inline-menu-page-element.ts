@@ -36,7 +36,11 @@ export class AutofillInlineMenuPageElement extends HTMLElement {
     if (!parentOrigin) {
       return;
     }
-    globalThis.parent.postMessage({ command: "inlineMenuPageReady" }, parentOrigin);
+    try {
+      globalThis.parent.postMessage({ command: "inlineMenuPageReady" }, parentOrigin);
+    } catch {
+      // The parent frame is gone. The menu can still render.
+    }
   }
 
   /**
@@ -83,7 +87,11 @@ export class AutofillInlineMenuPageElement extends HTMLElement {
       ...message,
       token: this.token,
     };
-    globalThis.parent.postMessage(messageWithAuth, this.messageOrigin);
+    try {
+      globalThis.parent.postMessage(messageWithAuth, this.messageOrigin);
+    } catch {
+      // The parent frame navigated away from the origin we were given.
+    }
   }
 
   /**

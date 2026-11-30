@@ -15,6 +15,7 @@ describe("ExtensionIframeChannel", () => {
       configurable: true,
       value: { postMessage },
     });
+    iframe.src = `${extensionOrigin}/notification/bar.html`;
     channel = new ExtensionIframeChannel();
     channel.listen(
       iframe,
@@ -112,5 +113,106 @@ describe("ExtensionIframeChannel", () => {
     channel.send({ command: "update" });
 
     expect(postMessage).not.toHaveBeenCalled();
+  });
+
+  it("does not post while the frame is still about:blank, then posts after load and the handshake", () => {
+    channel.close();
+    let blank = true;
+    Object.defineProperty(iframe, "contentDocument", {
+      configurable: true,
+      get: () => {
+        if (blank) {
+          return { location: { href: "about:blank", origin: "https://github.com" } };
+        }
+        return {
+          location: {
+            href: `${extensionOrigin}/notification/bar.html`,
+            origin: extensionOrigin,
+          },
+        };
+      },
+    });
+    iframe.src = `${extensionOrigin}/notification/bar.html`;
+    channel.listen(
+      iframe,
+      (origin) => origin === extensionOrigin,
+      (data) => commandIs(data, "ready"),
+    );
+    channel.send({ command: "init" });
+    ready();
+    iframe.dispatchEvent(new Event("load"));
+    expect(postMessage).not.toHaveBeenCalled();
+
+    blank = false;
+    ready();
+    expect(postMessage).not.toHaveBeenCalled();
+    iframe.dispatchEvent(new Event("load"));
+
+    expect(postMessage).toHaveBeenCalledWith({ command: "init" }, extensionOrigin);
+  });
+
+  it("posts when the load event happens before the handshake", () => {
+    channel.close();
+    Object.defineProperty(iframe, "contentDocument", {
+      configurable: true,
+      get: () => {
+        throw new DOMException("Blocked a frame with origin from accessing a cross-origin frame.");
+      },
+    });
+    iframe.src = `${extensionOrigin}/notification/bar.html`;
+    channel.listen(
+      iframe,
+      (origin) => origin === extensionOrigin,
+      (data) => commandIs(data, "ready"),
+    );
+    channel.send({ command: "init" });
+    iframe.dispatchEvent(new Event("load"));
+    expect(postMessage).not.toHaveBeenCalled();
+
+    ready();
+
+    expect(postMessage).toHaveBeenCalledWith({ command: "init" }, extensionOrigin);
+  });
+
+  it("stops posting if the frame navigates back to the host page", () => {
+    ready();
+    postMessage.mockClear();
+    Object.defineProperty(iframe, "contentDocument", {
+      configurable: true,
+      get: () => ({
+        location: { href: "https://github.com/settings/keys", origin: "https://github.com" },
+      }),
+    });
+    iframe.dispatchEvent(new Event("load"));
+    channel.send({ command: "update" });
+
+    expect(postMessage).not.toHaveBeenCalled();
+  });
+
+  it("logs and gives up when a CSP-blocked frame never leaves the host page", () => {
+    jest.useFakeTimers();
+    channel.close();
+    Object.defineProperty(iframe, "contentDocument", {
+      configurable: true,
+      get: () => ({ location: { href: "about:blank", origin: "https://github.com" } }),
+    });
+    const debug = jest.spyOn(console, "debug").mockImplementation(() => undefined);
+    iframe.src = `${extensionOrigin}/notification/bar.html`;
+    channel.listen(
+      iframe,
+      (origin) => origin === extensionOrigin,
+      (data) => commandIs(data, "ready"),
+    );
+    channel.send({ command: "init" });
+    iframe.dispatchEvent(new Event("load"));
+    jest.advanceTimersByTime(1000);
+
+    expect(postMessage).not.toHaveBeenCalled();
+    expect(debug).toHaveBeenCalled();
+    channel.send({ command: "later" });
+    ready();
+    expect(postMessage).not.toHaveBeenCalled();
+    debug.mockRestore();
+    jest.useRealTimers();
   });
 });

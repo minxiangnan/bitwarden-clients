@@ -558,5 +558,9 @@ function postMessageToParent(message: NotificationBarWindowMessage) {
   if (!windowMessageOrigin) {
     return;
   }
-  globalThis.parent.postMessage(message, windowMessageOrigin);
+  try {
+    globalThis.parent.postMessage(message, windowMessageOrigin);
+  } catch {
+    // The parent frame navigated. Drop the handshake instead of throwing.
+  }
 }

@@ -614,6 +614,17 @@ describe("AutofillInlineMenuContentService", () => {
       );
     });
 
+    it("does not throw when the page has moved the button out of the container", async () => {
+      const elsewhere = document.createElement("div");
+      document.documentElement.appendChild(elsewhere);
+      elsewhere.appendChild(buttonElement);
+
+      await expect(
+        autofillInlineMenuContentService["processContainerElementMutation"](document.body),
+      ).resolves.toBeUndefined();
+      expect(buttonElement.parentElement).toBe(document.body);
+    });
+
     it("positions the last child before the overlay button if it is not the overlay list", async () => {
       const injectedElement = document.createElement("div");
       document.body.appendChild(injectedElement);

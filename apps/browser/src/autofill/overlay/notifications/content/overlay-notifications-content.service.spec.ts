@@ -20,6 +20,7 @@ describe("OverlayNotificationsContentService", () => {
 
   function signalNotificationBarReady() {
     const iframe = overlayNotificationsContentService["notificationBarIframeElement"];
+    iframe?.dispatchEvent(new Event("load"));
     globalThis.dispatchEvent(
       new MessageEvent("message", {
         data: { command: "initNotificationBar" },
@@ -225,6 +226,9 @@ describe("OverlayNotificationsContentService", () => {
       );
       expect(postMessageSpy).not.toHaveBeenCalled();
 
+      overlayNotificationsContentService["notificationBarIframeElement"]?.dispatchEvent(
+        new Event("load"),
+      );
       globalThis.dispatchEvent(
         new MessageEvent("message", {
           data: { command: "initNotificationBar" },

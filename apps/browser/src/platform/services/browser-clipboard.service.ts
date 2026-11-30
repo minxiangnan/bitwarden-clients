@@ -74,7 +74,7 @@ class BrowserClipboardService {
     } catch (error) {
       BrowserClipboardService.consoleLogService.warning(`Error writing to clipboard: ${error}`);
     } finally {
-      globalContext.document.body.removeChild(textareaElement);
+      textareaElement.remove();
     }
   }
 
@@ -100,7 +100,7 @@ class BrowserClipboardService {
     } catch (error) {
       BrowserClipboardService.consoleLogService.warning(`Error reading from clipboard: ${error}`);
     } finally {
-      globalContext.document.body.removeChild(textareaElement);
+      textareaElement.remove();
     }
 
     return "";
