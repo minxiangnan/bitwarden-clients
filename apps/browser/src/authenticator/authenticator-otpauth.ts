@@ -126,7 +126,11 @@ export function parseOtpAuthUri(value: string): ParsedOtpAuth | null {
     algorithm: normalizeAlgorithm(steam ? "SHA1" : url.searchParams.get("algorithm")),
     digits,
     period,
-    kind: steam ? AuthenticatorKinds.Steam : hotp ? AuthenticatorKinds.Hotp : AuthenticatorKinds.Totp,
+    kind: steam
+      ? AuthenticatorKinds.Steam
+      : hotp
+        ? AuthenticatorKinds.Hotp
+        : AuthenticatorKinds.Totp,
     counter: hotp ? counter : 0,
   };
 }
@@ -175,6 +179,7 @@ export function filterAuthenticatorEntries(
         entry.name.toLowerCase().includes(term) ||
         entry.issuer.toLowerCase().includes(term) ||
         entry.notes.toLowerCase().includes(term) ||
+        (entry.loginTitle ?? "").toLowerCase().includes(term) ||
         (entry.host ?? "").toLowerCase().includes(term) ||
         (entry.tags ?? []).some((tag) => tag.toLowerCase().includes(term))
       );

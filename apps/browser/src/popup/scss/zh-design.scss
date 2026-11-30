@@ -246,6 +246,19 @@ input[type="radio"] {
   accent-color: var(--zh-primary);
 }
 
+[data-zh-linked-login] {
+  background: transparent;
+  border: 0;
+  color: var(--zh-primary);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 12px;
+  line-height: 16px;
+  margin-top: 2px;
+  padding: 0;
+  text-align: left;
+}
+
 [data-zh-risk] {
   display: flex !important;
   align-items: center;

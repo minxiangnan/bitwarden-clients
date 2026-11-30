@@ -26,9 +26,11 @@ import {
 } from "@bitwarden/components";
 
 import { CipherFormGenerationService } from "../../abstractions/cipher-form-generation.service";
+import { LoginTotpLinkService } from "../../abstractions/login-totp-link.service";
 import { TotpCaptureService } from "../../abstractions/totp-capture.service";
 import { CipherFormContainer } from "../../cipher-form-container";
 import { AutofillOptionsComponent } from "../autofill-options/autofill-options.component";
+import { LoginAuthenticatorLinkComponent } from "../login-authenticator-link/login-authenticator-link.component";
 
 import {
   DeletePasskeyDialogComponent,
@@ -52,6 +54,7 @@ import {
     PopoverModule,
     AutofillOptionsComponent,
     LinkModule,
+    LoginAuthenticatorLinkComponent,
   ],
 })
 export class LoginDetailsSectionComponent implements OnInit {
@@ -71,6 +74,23 @@ export class LoginDetailsSectionComponent implements OnInit {
    * Whether the TOTP field can be captured from the current tab. Only available in the browser extension and
    * when not in a popout window.
    */
+  /** Browser builds replace the free-text secret with the authenticator link card. */
+  get showAuthenticatorLink(): boolean {
+    return this.loginTotpLink != null;
+  }
+
+  get authenticatorSiteName(): string {
+    return this.cipherFormContainer.originalCipherView?.name?.trim() || "";
+  }
+
+  get authenticatorWebsite(): string {
+    return this.cipherFormContainer.website || "";
+  }
+
+  get authenticatorCipherId(): string | null {
+    return this.cipherFormContainer.originalCipherView?.id ?? null;
+  }
+
   get canCaptureTotp() {
     return (
       !!this.totpCaptureService?.canCaptureTotp(window) &&
@@ -123,6 +143,7 @@ export class LoginDetailsSectionComponent implements OnInit {
     private eventCollectionService: EventCollectionService,
     private dialogService: DialogService,
     @Optional() private totpCaptureService?: TotpCaptureService,
+    @Optional() private loginTotpLink?: LoginTotpLinkService,
   ) {
     this.cipherFormContainer.registerChildForm("loginDetails", this.loginDetailsForm);
 

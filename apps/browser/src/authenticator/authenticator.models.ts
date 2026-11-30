@@ -50,6 +50,13 @@ export type AuthenticatorEntryView = {
    * Absent on older fixtures. A save keeps the stored trailer when this is omitted.
    */
   notesExtras?: Record<string, unknown>;
+  /**
+   * Set when this row is the login cipher's `login.totp`, or when a standalone
+   * row is already bound to a login. Absent on older fixtures.
+   */
+  loginCipherId?: string;
+  /** Cipher name shown so the row can jump back to that login. */
+  loginTitle?: string;
 };
 
 /** camelCase body for POST and PUT. Name, issuer, secret, and notes are EncStrings. */

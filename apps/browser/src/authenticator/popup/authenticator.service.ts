@@ -53,6 +53,17 @@ import {
   reorderGroupRecords,
 } from "../authenticator-groups";
 import {
+  composeAuthenticatorEntries,
+  hostFromUri,
+  isLoginBackedId,
+  cipherIdFromEntryId,
+  linkedCipherId,
+  LoginTotpRecord,
+  materialFromLogin,
+  notesExtrasWithLogin,
+  planLinkStamps,
+} from "../authenticator-link";
+import {
   AuthenticatorKind,
   AuthenticatorNotesExtras,
   joinAuthenticatorNotes,
@@ -61,7 +72,11 @@ import {
   orderFromNotesExtras,
   splitAuthenticatorNotes,
 } from "../authenticator-meta";
-import { compareAuthenticatorEntries, parseOtpAuthUri } from "../authenticator-otpauth";
+import {
+  compareAuthenticatorEntries,
+  parseOtpAuthUri,
+  toOtpAuthUri,
+} from "../authenticator-otpauth";
 import {
   AuthenticatorAlgorithm,
   AuthenticatorEntryRequest,
@@ -197,6 +212,10 @@ export class AuthenticatorService {
   /** Ciphertext fingerprint already decrypted into stateSubject. */
   private lastPublishedKey: string | null = null;
   private droppingDuplicates = false;
+  /** API rows before login totps are projected over matching secrets. */
+  private rawEntries: AuthenticatorEntryView[] | null = null;
+  private stamping = false;
+  private stampAttempt = "";
 
   readonly state$ = this.stateSubject.asObservable();
 
@@ -241,6 +260,20 @@ export class AuthenticatorService {
         ),
       )
       .subscribe();
+
+    // A login save changes login.totp without touching /api/authenticator.
+    this.accountService.activeAccount$
+      .pipe(
+        getOptionalUserId,
+        switchMap((userId) =>
+          userId == null
+            ? EMPTY
+            : this.cipherService.cipherViews$(userId).pipe(map((views) => ({ userId, views }))),
+        ),
+      )
+      .subscribe(({ userId, views }) => {
+        void this.recompose(userId, views);
+      });
   }
 
   /**
@@ -285,7 +318,8 @@ export class AuthenticatorService {
         return;
       }
       this.lastPublishedKey = key;
-      this.stateSubject.next({ status: "ready", entries, syncedAt: syncedAt ?? null });
+      this.rawEntries = entries;
+      await this.showEntries(userId, syncedAt ?? null);
     } catch (error) {
       if (generation !== this.refreshGeneration) {
         return;
@@ -322,7 +356,8 @@ export class AuthenticatorService {
       }
       const syncedAt = new Date().toISOString();
       this.lastPublishedKey = snapshotKey(encrypted);
-      this.stateSubject.next({ status: "ready", entries, syncedAt });
+      this.rawEntries = entries;
+      await this.showEntries(activeUserId, syncedAt);
       await this.writeSnapshot(activeUserId, { source: "sync", entries: encrypted, syncedAt });
     } catch (error) {
       if (generation !== this.refreshGeneration) {
@@ -358,6 +393,9 @@ export class AuthenticatorService {
     const userId = await this.requireUserId();
     this.assertOnline();
     this.assertEditable(id);
+    if (id && isLoginBackedId(id)) {
+      return this.saveLoginBacked(id, draft, userId, sortOrder);
+    }
     const existing = id
       ? this.stateSubject.value.entries.find((entry) => entry.id === id)
       : undefined;
@@ -390,6 +428,301 @@ export class AuthenticatorService {
       }
       throw error;
     }
+  }
+
+  /**
+   * Keeps the secret as a standalone authenticator entry and clears `login.totp`
+   * when the login id is known. Does not delete the authenticator entry.
+   */
+  /** Stores an otpauth URI on the login and updates a hidden standalone row when one exists. */
+  async setLoginTotp(cipherId: string, otpauth: string): Promise<void> {
+    const userId = await this.requireUserId();
+    this.assertOnline();
+    const material = materialFromLogin({
+      cipherId,
+      title: "",
+      username: "",
+      totp: otpauth,
+      host: "",
+    });
+    if (!material) {
+      return;
+    }
+    const draft: AuthenticatorDraft = {
+      name: material.name,
+      issuer: material.issuer,
+      secret: material.secret,
+      algorithm: material.algorithm,
+      digits: material.digits,
+      period: material.period,
+      notes: "",
+      favorite: false,
+      kind: material.kind,
+      counter: material.counter,
+    };
+    await this.writeLoginTotp(cipherId, draft, userId);
+    try {
+      await this.alignShadow(cipherId, draft, userId);
+    } catch (error) {
+      this.logService.error(error);
+    }
+    try {
+      await this.refresh(userId);
+    } catch (error) {
+      this.logService.error(error);
+    }
+  }
+
+  async detachLoginTotp(
+    totp: string,
+    cipherId: string | null,
+    label?: { name: string; issuer: string },
+  ): Promise<void> {
+    const userId = await this.requireUserId();
+    this.assertOnline();
+    const material = materialFromLogin({
+      cipherId: cipherId ?? "",
+      title: label?.issuer ?? "",
+      username: label?.name ?? "",
+      totp,
+      host: "",
+    });
+    if (!material) {
+      if (cipherId) {
+        await this.clearLoginTotp(cipherId, userId);
+        await this.refresh(userId);
+      }
+      return;
+    }
+    const shadow = (this.rawEntries ?? []).find((entry) => {
+      if (isGroupCatalog(entry) || entry.undecryptable || entry.deletedAt) {
+        return false;
+      }
+      return (
+        (cipherId != null && linkedCipherId(entry) === cipherId) ||
+        secretKey(entry.secret) === secretKey(material.secret)
+      );
+    });
+    if (shadow) {
+      await this.updateRaw(
+        shadow,
+        {
+          ...draftFromView(shadow),
+          notesExtras: notesExtrasWithLogin(shadow.notesExtras, null),
+        },
+        userId,
+      );
+    } else {
+      await this.save({
+        name: label?.name?.trim() || material.name,
+        issuer: label?.issuer?.trim() || material.issuer,
+        secret: material.secret,
+        algorithm: material.algorithm,
+        digits: material.digits,
+        period: material.period,
+        notes: "",
+        favorite: false,
+        kind: material.kind,
+        counter: material.counter,
+        host: "",
+      });
+    }
+    if (cipherId) {
+      await this.clearLoginTotp(cipherId, userId);
+    }
+    try {
+      await this.refresh(userId);
+    } catch (error) {
+      this.logService.error(error);
+    }
+  }
+
+  private async saveLoginBacked(
+    id: string,
+    draft: AuthenticatorDraft,
+    userId: UserId,
+    sortOrder?: number,
+  ): Promise<string> {
+    const cipherId = cipherIdFromEntryId(id);
+    await this.writeLoginTotp(cipherId, draft, userId);
+    try {
+      await this.alignShadow(cipherId, draft, userId, sortOrder);
+    } catch (error) {
+      this.logService.error(error);
+    }
+    try {
+      await this.refresh(userId);
+    } catch (error) {
+      this.logService.error(error);
+    }
+    return id;
+  }
+
+  private async showEntries(userId: UserId, syncedAt: string | null): Promise<void> {
+    const ciphers = await this.cipherService.getAllDecrypted(userId);
+    const logins = loginRecordsFrom(ciphers);
+    const entries = composeAuthenticatorEntries(this.rawEntries ?? [], logins);
+    this.stateSubject.next({
+      status: "ready",
+      entries,
+      syncedAt: syncedAt ?? this.stateSubject.value.syncedAt ?? null,
+    });
+    await this.applyStamps(userId, logins);
+  }
+
+  private async recompose(userId: UserId, ciphers: CipherView[]): Promise<void> {
+    if (this.rawEntries == null || this.stamping) {
+      return;
+    }
+    const status = this.stateSubject.value.status;
+    if (status !== "ready" && status !== "offline") {
+      return;
+    }
+    try {
+      const logins = loginRecordsFrom(ciphers);
+      const entries = composeAuthenticatorEntries(this.rawEntries, logins);
+      this.stateSubject.next({ ...this.stateSubject.value, entries });
+      await this.applyStamps(userId, logins);
+    } catch (error) {
+      this.logService.error(error);
+    }
+  }
+
+  private async applyStamps(userId: UserId, logins: LoginTotpRecord[]): Promise<void> {
+    if (this.stamping || this.rawEntries == null || this.stateSubject.value.status === "offline") {
+      return;
+    }
+    const plans = planLinkStamps(this.rawEntries, logins);
+    if (plans.length === 0) {
+      return;
+    }
+    const fingerprint = JSON.stringify(plans);
+    if (fingerprint === this.stampAttempt) {
+      return;
+    }
+    this.stampAttempt = fingerprint;
+    this.stamping = true;
+    try {
+      for (const plan of plans) {
+        const entry = this.rawEntries.find((item) => item.id === plan.entryId);
+        if (!entry) {
+          continue;
+        }
+        const login = plan.cipherId
+          ? logins.find((item) => item.cipherId === plan.cipherId)
+          : undefined;
+        const material = login ? materialFromLogin(login) : null;
+        const next = draftFromView(entry);
+        next.notesExtras = notesExtrasWithLogin(entry.notesExtras, plan.cipherId);
+        if (plan.alignSecret && material) {
+          next.name = material.name;
+          next.issuer = material.issuer;
+          next.secret = material.secret;
+          next.algorithm = material.algorithm;
+          next.digits = material.digits;
+          next.period = material.period;
+          next.kind = material.kind;
+          next.counter = material.counter;
+        }
+        await this.updateRaw(entry, next, userId);
+        entry.notesExtras = next.notesExtras;
+        if (plan.alignSecret && material) {
+          entry.secret = material.secret;
+          entry.name = material.name;
+          entry.issuer = material.issuer;
+        }
+      }
+    } catch (error) {
+      this.logService.error(error);
+    } finally {
+      this.stamping = false;
+    }
+  }
+
+  private async alignShadow(
+    cipherId: string,
+    draft: AuthenticatorDraft,
+    userId: UserId,
+    sortOrder?: number,
+  ): Promise<void> {
+    const rows = (this.rawEntries ?? []).filter(
+      (entry) => !isGroupCatalog(entry) && !entry.undecryptable && !entry.deletedAt,
+    );
+    const shadow =
+      rows.find((entry) => linkedCipherId(entry) === cipherId) ??
+      rows.find((entry) => secretKey(entry.secret) === secretKey(draft.secret));
+    if (!shadow) {
+      return;
+    }
+    await this.updateRaw(
+      shadow,
+      {
+        ...draftFromView(shadow),
+        name: draft.name,
+        issuer: draft.issuer,
+        secret: draft.secret,
+        algorithm: draft.algorithm,
+        digits: draft.digits,
+        period: draft.period,
+        favorite: draft.favorite,
+        kind: draft.kind ?? draftFromView(shadow).kind,
+        counter: draft.counter,
+        host: draft.host,
+        tags: draft.tags,
+        notes: draft.notes,
+        groupId: draft.groupId,
+        notesExtras: notesExtrasWithLogin(shadow.notesExtras, cipherId),
+      },
+      userId,
+      sortOrder,
+    );
+  }
+
+  private async updateRaw(
+    entry: AuthenticatorEntryView,
+    draft: AuthenticatorDraft,
+    userId: UserId,
+    sortOrder?: number,
+  ): Promise<void> {
+    const request = await this.encryptDraft(draft, userId, entry.id, sortOrder ?? entry.sortOrder);
+    await this.api.update(entry.id, {
+      ...request,
+      revisionDate: entry.revisionDate,
+      sortOrder: sortOrder ?? entry.sortOrder,
+    });
+  }
+
+  private async writeLoginTotp(
+    cipherId: string,
+    draft: AuthenticatorDraft,
+    userId: UserId,
+  ): Promise<void> {
+    const stored = await this.cipherService.get(cipherId, userId);
+    const view = await this.cipherService.decrypt(stored, userId);
+    if (view.login == null) {
+      return;
+    }
+    view.login.totp = toOtpAuthUri({
+      name: draft.name.trim() || view.login.username || view.name || "TOTP",
+      issuer: draft.issuer.trim() || view.name || "",
+      secret: draft.secret,
+      algorithm: draft.algorithm,
+      digits: draft.digits,
+      period: draft.period,
+      kind: draft.kind,
+      counter: draft.counter,
+    });
+    await this.cipherService.updateWithServer(view, userId);
+  }
+
+  private async clearLoginTotp(cipherId: string, userId: UserId): Promise<void> {
+    const stored = await this.cipherService.get(cipherId, userId);
+    const view = await this.cipherService.decrypt(stored, userId);
+    if (view.login == null || !view.login.totp) {
+      return;
+    }
+    view.login.totp = "";
+    await this.cipherService.updateWithServer(view, userId);
   }
 
   async remove(id: string): Promise<void> {
@@ -789,6 +1122,22 @@ export class AuthenticatorService {
   }
 
   async moveToTrash(entry: AuthenticatorEntryView): Promise<void> {
+    if (entry.loginCipherId) {
+      await this.detachLoginTotp(toOtpAuthUri(entry), entry.loginCipherId, {
+        name: entry.name,
+        issuer: entry.issuer,
+      });
+      const raw = (this.rawEntries ?? []).find(
+        (item) =>
+          !item.deletedAt &&
+          !isGroupCatalog(item) &&
+          secretKey(item.secret) === secretKey(entry.secret),
+      );
+      if (raw) {
+        await this.save(draftFromView({ ...raw, deletedAt: new Date().toISOString() }), raw.id);
+      }
+      return;
+    }
     await this.save(draftFromView({ ...entry, deletedAt: new Date().toISOString() }), entry.id);
   }
 
@@ -885,6 +1234,8 @@ export class AuthenticatorService {
 
   private clearDecryptedState(): void {
     this.lastPublishedKey = null;
+    this.rawEntries = null;
+    this.stampAttempt = "";
     this.refreshGeneration++;
     if (
       this.stateSubject.value.entries.length > 0 ||
@@ -964,6 +1315,27 @@ export function draftFromView(entry: AuthenticatorEntryView): AuthenticatorDraft
     deletedAt: entry.deletedAt ?? null,
     notesExtras: entry.notesExtras,
   };
+}
+
+function loginRecordsFrom(ciphers: CipherView[]): LoginTotpRecord[] {
+  const records: LoginTotpRecord[] = [];
+  for (const cipher of ciphers) {
+    if (cipher.type !== CipherType.Login || cipher.deletedDate != null || cipher.id == null) {
+      continue;
+    }
+    const totp = cipher.login?.totp?.trim();
+    if (!totp) {
+      continue;
+    }
+    records.push({
+      cipherId: cipher.id,
+      title: cipher.name?.trim() || "",
+      username: cipher.login?.username?.trim() || "",
+      totp,
+      host: hostFromUri(cipher.login?.uris?.[0]?.uri),
+    });
+  }
+  return records;
 }
 
 export function draftFromCipher(cipher: CipherView): AuthenticatorDraft | null {

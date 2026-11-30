@@ -47,6 +47,10 @@ describe("AuthenticatorService", () => {
         return next;
       }),
     } as never);
+    cipherService.cipherViews$.mockReturnValue(of([]));
+    if (cipherService.getAllDecrypted.getMockImplementation() == null) {
+      cipherService.getAllDecrypted.mockResolvedValue([]);
+    }
     keyService.userKey$.mockReturnValue(of("user-key" as never));
     encryptService.encryptString.mockImplementation(async (value: string) => {
       return { toJSON: () => `enc:${value}` } as EncString;

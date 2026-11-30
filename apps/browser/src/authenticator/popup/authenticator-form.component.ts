@@ -13,6 +13,7 @@ import { firstValueFrom } from "rxjs";
 
 import { JslibModule } from "@bitwarden/angular/jslib.module";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
+import { CipherType } from "@bitwarden/common/vault/enums/cipher-type";
 import {
   ButtonModule,
   CheckboxModule,
@@ -102,6 +103,8 @@ export class AuthenticatorFormComponent implements OnInit {
   protected readonly errorKey = signal<string | null>(null);
   protected readonly groupChoices = signal<{ id: string; name: string }[]>([]);
   protected readonly titleKey = signal("authenticatorAdd");
+  protected readonly linkedCipherId = signal<string | null>(null);
+  protected readonly linkedTitle = signal("");
 
   protected readonly form = this.formBuilder.nonNullable.group({
     name: [""],
@@ -159,6 +162,8 @@ export class AuthenticatorFormComponent implements OnInit {
       this.form.disable();
       return;
     }
+    this.linkedCipherId.set(entry.loginCipherId ?? null);
+    this.linkedTitle.set(entry.loginTitle ?? "");
     const draft = draftFromView(entry);
     this.patchIfClean({
       name: draft.name,
@@ -339,6 +344,16 @@ export class AuthenticatorFormComponent implements OnInit {
     } finally {
       this.saving.set(false);
     }
+  }
+
+  protected openLogin(): void {
+    const cipherId = this.linkedCipherId();
+    if (!cipherId) {
+      return;
+    }
+    void this.router.navigate(["/edit-cipher"], {
+      queryParams: { cipherId, type: CipherType.Login, isNew: false },
+    });
   }
 
   protected async move(direction: -1 | 1): Promise<void> {
