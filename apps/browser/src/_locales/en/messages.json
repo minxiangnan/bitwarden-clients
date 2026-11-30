@@ -9808,10 +9808,13 @@
     "message": "Later"
   },
   "authenticatorNewVersion": {
-    "message": "New"
+    "message": "Latest version"
   },
   "authenticatorUpdateFailed": {
-    "message": "Could not check for updates. Try again later."
+    "message": "Could not check for updates. Check your connection and try again."
+  },
+  "authenticatorUpdateRateLimited": {
+    "message": "Could not check for updates. Too many requests, try again later."
   },
   "authenticatorRecheck": {
     "message": "Check again"

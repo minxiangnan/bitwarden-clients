@@ -9808,10 +9808,13 @@
     "message": "稍后"
   },
   "authenticatorNewVersion": {
-    "message": "新版本"
+    "message": "最新版本"
   },
   "authenticatorUpdateFailed": {
-    "message": "检查失败，请稍后再试"
+    "message": "检查失败，请检查网络后再试"
+  },
+  "authenticatorUpdateRateLimited": {
+    "message": "检查失败，请求过于频繁，请稍后再试"
   },
   "authenticatorRecheck": {
     "message": "重新检查"

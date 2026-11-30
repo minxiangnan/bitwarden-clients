@@ -68,6 +68,8 @@ describe("extension update background", () => {
       ok: true,
       statusText: "发现新版本 1.2.0。解压覆盖到同一文件夹并点刷新。",
       noticeVersion: "1.2.0",
+      notice: expect.objectContaining({ version: "1.2.0" }),
+      failure: null,
     });
     expect(written[0]?.release?.version).toBe("1.2.0");
     expect(badges).toEqual(["新"]);
@@ -227,9 +229,144 @@ describe("extension update background", () => {
     });
 
     expect(result.ok).toBe(false);
+    expect(result.failure).toBe("network");
+    expect(result.statusText).not.toContain("已是最新");
     expect(written[0]?.attemptedAt).toBe(5_000);
     expect(written[0]?.checkedAt).toBe(0);
     expect(written[0]?.release?.version).toBe("1.2.9");
+  });
+
+  it("picks 1.3.13 when GitHub lists the older 1.3.9 release first", async () => {
+    const calls: { url: string; cache?: RequestCache }[] = [];
+    const page = (tag: string, zip = true) => ({
+      tag_name: tag,
+      draft: false,
+      prerelease: false,
+      html_url: `https://github.com/minxiangnan/bitwarden-clients/releases/tag/${tag}`,
+      body: "说明",
+      assets: zip
+        ? [
+            {
+              name: `bitwarden-authenticator-${tag.split("-").pop()}-chrome.zip`,
+              browser_download_url: `https://github.com/example/${tag}.zip`,
+            },
+          ]
+        : [],
+    });
+    const fetchImpl = jest
+      .fn()
+      .mockImplementation(async (url: string, init?: { cache?: RequestCache }) => {
+        calls.push({ url, cache: init?.cache });
+        if (String(url).includes("page=2")) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: (): null => null },
+            json: (): Promise<ReturnType<typeof page>[]> =>
+              Promise.resolve([
+                page("v-zh-authenticator-1.3.12"),
+                page("v-zh-authenticator-1.3.11"),
+              ]),
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          headers: {
+            get: (name: string): string | null =>
+              name.toLowerCase() === "link"
+                ? '<https://api.github.com/repos/minxiangnan/bitwarden-clients/releases?per_page=100&page=2>; rel="next"'
+                : null,
+          },
+          json: (): Promise<ReturnType<typeof page>[]> =>
+            Promise.resolve([
+              page("v-zh-authenticator-1.3.9"),
+              page("v-zh-authenticator-1.3.13"),
+              page("v-zh-authenticator-android-2.0.0"),
+              { ...page("v-zh-authenticator-1.4.0", false), prerelease: true },
+              { ...page("v-zh-authenticator-1.4.1", false), draft: true },
+            ]),
+        };
+      });
+
+    const result = await checkForExtensionUpdate({
+      now: 9_000,
+      force: true,
+      currentVersion: "1.3.11",
+      browser: "chrome",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      readState: async () => ({
+        checkedAt: 8_000,
+        attemptedAt: 8_000,
+        release: null,
+        snoozedUntil: null,
+        ignoredVersion: null,
+      }),
+      writeState: async () => undefined,
+      setBadge: () => undefined,
+    });
+
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.cache).toBe("no-store");
+    expect(calls[0]?.url).toContain("t=9000");
+    expect(result.ok).toBe(true);
+    expect(result.noticeVersion).toBe("1.3.13");
+    expect(result.failure).toBeNull();
+  });
+
+  it("reports a rate limit instead of claiming the installed build is current", async () => {
+    const result = await checkForExtensionUpdate({
+      now: 9_000,
+      force: true,
+      currentVersion: "1.3.11",
+      browser: "chrome",
+      fetchImpl: jest.fn().mockResolvedValue({
+        ok: false,
+        status: 403,
+        json: () => Promise.resolve({ message: "API rate limit exceeded" }),
+      }) as unknown as typeof fetch,
+      readState: async () => ({
+        checkedAt: 0,
+        attemptedAt: 0,
+        release: null,
+        snoozedUntil: null,
+        ignoredVersion: null,
+      }),
+      writeState: async () => undefined,
+      setBadge: () => undefined,
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.failure).toBe("rate-limit");
+    expect(result.notice).toBeNull();
+    expect(result.statusText).not.toContain("已是最新");
+  });
+
+  it("rejects a response that is not a release list", async () => {
+    const result = await checkForExtensionUpdate({
+      now: 9_000,
+      force: true,
+      currentVersion: "1.3.11",
+      browser: "chrome",
+      fetchImpl: jest.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ message: "Not Found" }),
+      }) as unknown as typeof fetch,
+      readState: async () => ({
+        checkedAt: 0,
+        attemptedAt: 0,
+        release: null,
+        snoozedUntil: null,
+        ignoredVersion: null,
+      }),
+      writeState: async () => undefined,
+      setBadge: () => undefined,
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.failure).toBe("network");
+    expect(result.statusText).not.toContain("已是最新");
   });
 
   it("downloads the zip for this browser", async () => {

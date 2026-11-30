@@ -67,11 +67,69 @@ describe("CheckUpdatePageComponent", () => {
     expect(button.getAttribute("aria-disabled")).toBe("true");
     expect(button.textContent).toContain("authenticatorCheckingUpdate");
     expect(checkForExtensionUpdate).toHaveBeenCalledWith({ force: true });
-    finish({ ok: false, statusText: "", noticeVersion: null });
+    finish({ ok: false, statusText: "", noticeVersion: null, notice: null, failure: "network" });
     await fixture.whenStable();
     fixture.detectChanges();
     expect(button.getAttribute("aria-disabled")).not.toBe("true");
+    const after = fixture.nativeElement.textContent ?? "";
     expect(fixture.nativeElement.querySelector("[data-testid=check-update-failed]")).not.toBeNull();
+    expect(after).toContain("authenticatorUpdateFailed");
+    expect(after).not.toContain("authenticatorUpToDate");
+    expect(after).toContain("authenticatorRecheck");
+  });
+
+  it("shows a rate-limit error instead of claiming this build is current", async () => {
+    const fixture = TestBed.createComponent(CheckUpdatePageComponent);
+    fixture.detectChanges();
+    (checkForExtensionUpdate as jest.Mock).mockResolvedValue({
+      ok: false,
+      statusText: "",
+      noticeVersion: null,
+      notice: null,
+      failure: "rate-limit",
+    });
+    (
+      fixture.nativeElement.querySelector("[data-testid=check-update-now]") as HTMLButtonElement
+    ).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent ?? "";
+    expect(text).toContain("authenticatorUpdateRateLimited");
+    expect(text).not.toContain("authenticatorUpToDate");
+  });
+
+  it("renders the release returned by a manual check", async () => {
+    const fixture = TestBed.createComponent(CheckUpdatePageComponent);
+    fixture.detectChanges();
+    (checkForExtensionUpdate as jest.Mock).mockResolvedValue({
+      ok: true,
+      statusText: "",
+      noticeVersion: "1.3.14",
+      failure: null,
+      notice: {
+        version: "1.3.14",
+        notes: "检查更新按语义版本比较",
+        downloadUrl: "https://example.test/chrome.zip",
+        releaseUrl: "https://example.test/releases/tag/v-zh-authenticator-1.3.14",
+      },
+    });
+    (
+      fixture.nativeElement.querySelector("[data-testid=check-update-now]") as HTMLButtonElement
+    ).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent ?? "";
+    expect(text).toContain("authenticatorCurrentVersion");
+    expect(text).toContain("authenticatorNewVersion");
+    expect(text).toContain(AUTHENTICATOR_RELEASE_VERSION);
+    expect(text).toContain("1.3.14");
+    expect(text).not.toContain("authenticatorUpToDate");
+    const link = fixture.nativeElement.querySelector(
+      "[data-testid=check-update-download]",
+    ) as HTMLAnchorElement;
+    expect(link.getAttribute("href")).toBe(
+      "https://example.test/releases/tag/v-zh-authenticator-1.3.14",
+    );
   });
 
   it("shows the newer release and links the download to that release page", () => {
@@ -87,6 +145,8 @@ describe("CheckUpdatePageComponent", () => {
     fixture.detectChanges();
 
     const text = fixture.nativeElement.textContent ?? "";
+    expect(text).toContain("authenticatorCurrentVersion");
+    expect(text).toContain("authenticatorNewVersion");
     expect(text).toContain(AUTHENTICATOR_RELEASE_VERSION);
     expect(text).toContain("1.4.0");
     expect(text).toContain("短说明");
