@@ -1,0 +1,29 @@
+@if (counts().length > 1) {
+  <div data-zh-type-bar role="tablist" [attr.aria-label]="'type' | i18n">
+    <button
+      type="button"
+      data-zh-type-chip
+      role="tab"
+      [attr.data-active]="applied() == null ? '' : null"
+      [attr.aria-selected]="applied() == null"
+      (click)="choose(null)"
+    >
+      <span>{{ "all" | i18n }}</span>
+      <span data-zh-type-count>{{ total() }}</span>
+    </button>
+    @for (row of counts(); track row.id) {
+      <button
+        type="button"
+        data-zh-type-chip
+        role="tab"
+        [attr.data-type]="row.id"
+        [attr.data-active]="applied() === row.id ? '' : null"
+        [attr.aria-selected]="applied() === row.id"
+        (click)="choose(row.id)"
+      >
+        <span>{{ label(row.id) | i18n }}</span>
+        <span data-zh-type-count>{{ row.count }}</span>
+      </button>
+    }
+  </div>
+}

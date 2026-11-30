@@ -2,12 +2,7 @@
   [collapseAboveScrollArea]="vfo1Enabled()"
   [hideOverflow]="showSkeletonsLoaders$ | async"
 >
-  <popup-header
-    slot="header"
-    [pageTitle]="pageTitle()"
-    [showBackButton]="browsing()"
-    [backAction]="closeTypeBrowse"
-  >
+  <popup-header slot="header" [pageTitle]="pageTitle()">
     @if (vfo1Enabled()) {
       <app-vault-switcher slot="title-start" [scope]="vaultScope()"></app-vault-switcher>
     }
@@ -176,14 +171,7 @@
   }
 
   @if (vfo1Enabled() && !loadError()) {
-    <div class="tw-flex tw-flex-col tw-h-full tw-min-h-0">
-      @if (!browsing()) {
-        <div class="tw-shrink-0 tw-pb-3">
-          <app-vault-type-section [counts]="typeCounts()" (picked)="openType($event)" />
-        </div>
-      }
-      <app-vault-popup-list-table></app-vault-popup-list-table>
-    </div>
+    <app-vault-popup-list-table></app-vault-popup-list-table>
   }
 
   @if (!vfo1Enabled() && vaultState !== VaultStateEnum.Empty) {
@@ -216,34 +204,26 @@
       <vault-fade-in-out>
         @if (!(loading$ | async)) {
           <!--If there is search text fold all the filtered ciphers into one container-->
-          @if (browsing()) {
-            <app-vault-list-items-container
-              [title]="pageTitle()"
-              [ciphers]="browsedCiphers()"
-              id="browsedItems"
-              disableSectionMargin
-            ></app-vault-list-items-container>
-          } @else if (hasSearchText$ | async) {
+          @if (hasSearchText$ | async) {
             <app-vault-list-items-container
               [title]="'searchResults' | i18n"
-              [ciphers]="(filteredCiphers$ | async) || []"
+              [ciphers]="matchingType((filteredCiphers$ | async) || [])"
               id="allItems"
               disableSectionMargin
               collapsibleKey="allItems"
             ></app-vault-list-items-container>
           } @else {
-            <app-vault-type-section [counts]="typeCounts()" (picked)="openType($event)" />
             <app-autofill-vault-list-items></app-autofill-vault-list-items>
             <app-vault-list-items-container
               [title]="'favorites' | i18n"
-              [ciphers]="(favoriteCiphers$ | async) || []"
+              [ciphers]="matchingType((favoriteCiphers$ | async) || [])"
               id="favorites"
               collapsibleKey="favorites"
             ></app-vault-list-items-container>
             <!--Change the title header when a filter is applied-->
             <app-vault-list-items-container
               [title]="((numberOfAppliedFilters$ | async) === 0 ? 'allItems' : 'items') | i18n"
-              [ciphers]="(filteredCiphers$ | async) || []"
+              [ciphers]="matchingType((filteredCiphers$ | async) || [])"
               id="allItems"
               disableSectionMargin
               collapsibleKey="allItems"

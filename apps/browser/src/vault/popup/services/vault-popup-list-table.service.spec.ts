@@ -25,6 +25,7 @@ import { VaultPopupItemsService } from "./vault-popup-items.service";
 import { VaultPopupListTableFiltersService } from "./vault-popup-list-table-filters.service";
 import { VaultPopupListTableService } from "./vault-popup-list-table.service";
 import { VaultPopupLoadingService } from "./vault-popup-loading.service";
+import { VaultTypeBrowseService } from "./vault-type-browse.service";
 
 describe("VaultPopupListTableService", () => {
   let service: VaultPopupListTableService;
@@ -402,6 +403,23 @@ describe("VaultPopupListTableService", () => {
 
       expect((await firstValueFrom(service.rows$)).length).toBe(3);
       expect(await firstValueFrom(service.itemCount$)).toBe(1);
+    });
+
+    it("narrows every section in place when a type chip is selected", async () => {
+      const login = makeCipher({ id: "login", type: CipherType.Login });
+      const card = makeCipher({ id: "card", name: "Card", type: CipherType.Card });
+      autoFillCiphers$.next([login, card]);
+      favoriteCiphers$.next([card]);
+      filteredCiphers$.next([login, card]);
+      TestBed.inject(VaultTypeBrowseService).setApplied(CipherType.Card);
+
+      const rows = await firstValueFrom(service.rows$);
+
+      expect(rows.map((row) => [row._section, row.cipher.id])).toEqual([
+        ["autofill", "card"],
+        ["favorites", "card"],
+        ["allItems", "card"],
+      ]);
     });
 
     it("folds to a single all-items section of filtered ciphers when searching", async () => {

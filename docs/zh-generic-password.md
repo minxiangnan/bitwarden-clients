@@ -36,10 +36,10 @@ The form is the name, one multiline content field, an optional folder, and the �
 
 This is the official cipher field, shared with Android 1.1.11. It is not a notes key.
 
-| `cipher.reprompt` | Meaning                                      |
-| ----------------- | -------------------------------------------- |
-| `0`               | Off (`CipherRepromptType.None`)              |
-| `1`               | On (`CipherRepromptType.Password`)           |
+| `cipher.reprompt` | Meaning                            |
+| ----------------- | ---------------------------------- |
+| `0`               | Off (`CipherRepromptType.None`)    |
+| `1`               | On (`CipherRepromptType.Password`) |
 
 The edit checkbox reads and writes that field. When it is `1`, these actions ask for the master password before they continue:
 
@@ -56,4 +56,6 @@ An account with no master password skips the dialog, the same as the official cl
 
 A generic password has its own icon (not the note icon), the name, and the first non-empty line of the content. That line can be masked. The row copies the full content, not just the first line, and shows a top bubble 已复制. The type filter has a 通用密码 chip. The secure-note chip does not include these items.
 
-The vault popup shows a collapsible 类型 section above 所有项目. It lists 登录, 通用密码, 支付卡, 身份, 安全笔记, and SSH 密钥 with counts, and hides a type that has none. A generic password is not counted as a secure note. Tapping a row opens that type, with back. A cipher whose notes trailer has `"zh.totp.catalog":"groups"` is the hidden group catalog and is not counted.
+The vault popup puts one horizontal chip row directly under the search field: 全部, then 登录, 通用密码, 支付卡, 身份, 安全笔记, and SSH 密钥. A type with no items is omitted. The row is hidden when only one type exists, and the list stays on 全部. Each chip is 26px tall, scrolls sideways, and uses the authenticator group style: terracotta fill when selected, an outline otherwise. Tapping a chip filters the current list in place. It does not open another page and there is no back button. The choice is stored on this device as `zhVaultTypeFilter` (`*` is 全部). A generic password is not counted as a secure note. Counts come from the decrypted vault, not from the search box. A cipher whose notes trailer has `"zh.totp.catalog":"groups"` is the hidden group catalog and is not counted.
+
+Android should use the same row, the same labels and counts, the same hide-when-one-type rule, and the same local key.

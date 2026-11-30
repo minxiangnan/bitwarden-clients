@@ -58,14 +58,8 @@ import { UnionOfValues } from "@bitwarden/common/vault/types/union-of-values";
 import {
   isGroupCatalogCipher,
   matchesPopupCipherType,
-  PopupTypeFilter,
 } from "@bitwarden/common/vault/utils/generic-password";
 import { skeletonLoadingDelay } from "@bitwarden/common/vault/utils/skeleton-loading.operator";
-import {
-  vaultTypeCounts,
-  vaultTypeLabelKey,
-  VaultTypeCount,
-} from "@bitwarden/common/vault/utils/vault-type-counts";
 import {
   ButtonModule,
   DialogService,
@@ -122,7 +116,6 @@ import { AppVaultFabComponent } from "./vault-fab/vault-fab.component";
 import { VaultHeaderComponent } from "./vault-header/vault-header.component";
 import { VaultPopupListTableComponent } from "./vault-popup-list-table/vault-popup-list-table.component";
 import { VaultSwitcherComponent } from "./vault-switcher/vault-switcher.component";
-import { VaultTypeSectionComponent } from "./vault-type-section/vault-type-section.component";
 
 import { AutofillVaultListItemsComponent, VaultListItemsContainerComponent } from ".";
 
@@ -167,7 +160,6 @@ type VaultState = UnionOfValues<typeof VaultState>;
     VaultOrganizationUserNotificationsComponent,
     VaultPopupListTableComponent,
     VaultSwitcherComponent,
-    VaultTypeSectionComponent,
   ],
   providers: [{ provide: VaultItemsTransferService, useClass: DefaultVaultItemsTransferService }],
 })
@@ -231,31 +223,18 @@ export class VaultComponent implements OnInit, OnDestroy {
 
   protected filteredCiphers$ = this.vaultPopupItemsService.filteredCiphers$;
   private readonly typeBrowse = inject(VaultTypeBrowseService);
-  protected readonly typeCounts = toSignal(
-    this.filteredCiphers$.pipe(map((ciphers) => vaultTypeCounts(ciphers))),
-    { initialValue: [] as VaultTypeCount[] },
-  );
-  private readonly listedCiphers = toSignal(this.filteredCiphers$, {
-    initialValue: [] as PopupCipherViewLike[],
-  });
-  protected readonly browsing = computed(() => this.typeBrowse.selected() != null);
-  protected readonly browsedCiphers = computed(() => {
-    const selected = this.typeBrowse.selected();
-    const ciphers = this.listedCiphers();
-    if (selected == null) {
+
+  /** Keeps favorites, suggestions, and search results, limited to the selected chip. */
+  protected matchingType(ciphers: PopupCipherViewLike[]): PopupCipherViewLike[] {
+    const type = this.typeBrowse.applied();
+    if (type == null) {
       return ciphers;
     }
     return ciphers.filter(
-      (cipher) => !isGroupCatalogCipher(cipher) && matchesPopupCipherType(cipher, selected),
+      (cipher) => !isGroupCatalogCipher(cipher) && matchesPopupCipherType(cipher, type),
     );
-  });
-  protected readonly closeTypeBrowse = (): void => {
-    this.typeBrowse.clear();
-  };
-
-  protected openType(type: PopupTypeFilter): void {
-    this.typeBrowse.open(type);
   }
+
   protected favoriteCiphers$ = this.vaultPopupItemsService.favoriteCiphers$;
   private onboardingWelcomeDismissed = false;
   private readonly initError = signal<unknown | null>(null);
@@ -373,10 +352,6 @@ export class VaultComponent implements OnInit, OnDestroy {
   );
 
   protected readonly pageTitle = computed(() => {
-    const selected = this.typeBrowse.selected();
-    if (selected != null) {
-      return this.i18nService.t(vaultTypeLabelKey(selected));
-    }
     return this.vfo1Enabled() && offersVaultChoice(this.vaultNav())
       ? ""
       : this.i18nService.t("vault");

@@ -4,7 +4,14 @@ import { CipherView } from "../models/view/cipher.view";
 import { SecureNoteView } from "../models/view/secure-note.view";
 
 import { genericPasswordNotes } from "./generic-password";
-import { vaultTypeCounts, vaultTypeLabelKey } from "./vault-type-counts";
+import {
+  appliedVaultType,
+  parseVaultTypeFilter,
+  vaultTypeCounts,
+  vaultTypeLabelKey,
+  vaultTypeTotal,
+  writeVaultTypeFilter,
+} from "./vault-type-counts";
 
 function cipher(type: CipherType, notes = ""): CipherView {
   const view = new CipherView();
@@ -46,6 +53,37 @@ describe("vault type counts", () => {
     const counts = vaultTypeCounts([cipher(CipherType.Login)]);
 
     expect(counts.map((row) => row.id)).toEqual([CipherType.Login]);
+  });
+
+  it("sums 全部 and keeps a remembered type only while that type still has items", () => {
+    const counts = vaultTypeCounts([
+      cipher(CipherType.Login),
+      cipher(CipherType.Login),
+      cipher(CipherType.SecureNote, genericPasswordNotes("gate", null)),
+    ]);
+
+    expect(vaultTypeTotal(counts)).toBe(3);
+    expect(appliedVaultType(null, counts)).toBeNull();
+    expect(appliedVaultType("generic", counts)).toBe("generic");
+    expect(appliedVaultType(CipherType.Card, counts)).toBeNull();
+    expect(appliedVaultType(CipherType.Login, vaultTypeCounts([cipher(CipherType.Login)]))).toBe(
+      null,
+    );
+  });
+
+  it("remembers 全部 as * and rejects an unknown type", () => {
+    const stored = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => stored.set(key, value),
+    };
+
+    writeVaultTypeFilter(storage, "generic");
+    expect(parseVaultTypeFilter(storage.getItem("zhVaultTypeFilter"))).toBe("generic");
+    writeVaultTypeFilter(storage, null);
+    expect(parseVaultTypeFilter(storage.getItem("zhVaultTypeFilter"))).toBeNull();
+    expect(parseVaultTypeFilter("9")).toBeNull();
+    expect(parseVaultTypeFilter("1")).toBe(CipherType.Login);
   });
 
   it("does not count the hidden group catalog", () => {

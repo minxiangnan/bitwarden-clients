@@ -1,4 +1,4 @@
-import { effect, inject, Injectable, NgZone } from "@angular/core";
+import { inject, Injectable, NgZone } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
 import { Router } from "@angular/router";
 import {
@@ -181,23 +181,16 @@ export class VaultPopupListTableService {
     );
 
   /**
-   * Set while a type row is open. A subject, not `toObservable`, so the first list
-   * emits in the same turn as the cipher streams.
+   * The type chip that narrows every section. Null is 全部. The subject updates in the
+   * same turn as the chip, so the first list does not wait on an effect.
    */
   private readonly typeBrowse = inject(VaultTypeBrowseService);
-  private readonly browseType$ = new BehaviorSubject<PopupTypeFilter | null>(null);
-
-  constructor() {
-    effect(() => {
-      this.browseType$.next(this.typeBrowse.selected());
-    });
-  }
 
   /**
    * The rows to render, in display order. When a search is active the list collapses to a single
    * flat "all items" section (mirroring the existing vault, which folds every filtered cipher into
    * one container); otherwise it splits into the autofill, favorites, and all-items sections.
-   * A type selection uses the same flat list, limited to that type.
+   * A type chip narrows those same sections. It does not replace the page.
    */
   readonly rows$: Observable<VaultTableRow[]> = combineLatest([
     this.vaultPopupItemsService.autoFillCiphers$,
@@ -206,7 +199,7 @@ export class VaultPopupListTableService {
     this.vaultPopupItemsService.hasSearchText$,
     this.rowActionContext$,
     this.scope$,
-    this.browseType$,
+    this.typeBrowse.applied$,
   ]).pipe(
     map(
       ([
@@ -226,7 +219,7 @@ export class VaultPopupListTableService {
             .filter((cipher) => browseType == null || matchesPopupCipherType(cipher, browseType))
             .map((cipher) => this.toRow(cipher, name, context));
 
-        if (hasSearchText || browseType != null) {
+        if (hasSearchText) {
           return section(filteredCiphers, "allItems");
         }
 

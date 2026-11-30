@@ -244,6 +244,7 @@ describe("VaultComponent", () => {
     favoriteCiphers$: new BehaviorSubject<any[]>([]),
     remainingCiphers$: new BehaviorSubject<any[]>([]),
     filteredCiphers$: new BehaviorSubject<any[]>([]),
+    activeCiphers$: new BehaviorSubject<any[]>([]),
     cipherCount$: new BehaviorSubject<number>(0),
     hasSearchText$: new BehaviorSubject<boolean>(false),
     loadError$: new BehaviorSubject<unknown | null>(null),
