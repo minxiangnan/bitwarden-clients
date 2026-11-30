@@ -7640,6 +7640,9 @@
   "retry": {
     "message": "Retry"
   },
+  "vaultListLoadFailed": {
+    "message": "Couldn't load your items."
+  },
   "vaultCustomTimeoutMinimum": {
     "message": "Minimum custom timeout is 1 minute."
   },

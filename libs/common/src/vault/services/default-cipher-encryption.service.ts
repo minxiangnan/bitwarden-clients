@@ -203,12 +203,32 @@ export class DefaultCipherEncryptionService implements CipherEncryptionService {
           // example, decrypting a 12.000 item vault in one call permanently raises the SDK memory
           // by 70MB.
           const result: DecryptCipherListResult = { successes: [], failures: [] };
+          const prepareFailures: Cipher[] = [];
           for (let start = 0; start < ciphers.length; start += DECRYPT_BATCH_SIZE) {
             const batch = ciphers.slice(start, start + DECRYPT_BATCH_SIZE);
+            // One cipher with a bad id or date throws inside toSdkCipher. That used to reject
+            // the whole batch, so a 200+ item vault never painted.
+            const sdkCiphers: ReturnType<Cipher["toSdkCipher"]>[] = [];
+            for (const cipher of batch) {
+              try {
+                sdkCiphers.push(cipher.toSdkCipher());
+              } catch (error) {
+                this.logService.error(
+                  `Failed to prepare cipher ${cipher.id} for decryption`,
+                  error,
+                );
+                prepareFailures.push(cipher);
+              }
+            }
+
+            if (sdkCiphers.length === 0) {
+              continue;
+            }
+
             const batchResult = await ref.value
               .vault()
               .ciphers()
-              .decrypt_list_with_failures(batch.map((cipher) => cipher.toSdkCipher()));
+              .decrypt_list_with_failures(sdkCiphers);
 
             result.successes.push(...batchResult.successes);
             result.failures.push(...batchResult.failures);
@@ -219,7 +239,10 @@ export class DefaultCipherEncryptionService implements CipherEncryptionService {
             .map((cipher) => Cipher.fromSdkCipher(cipher))
             .filter((cipher): cipher is Cipher => cipher !== undefined);
 
-          return [decryptedCiphers, failedCiphers] as [CipherListView[], Cipher[]];
+          return [decryptedCiphers, [...failedCiphers, ...prepareFailures]] as [
+            CipherListView[],
+            Cipher[],
+          ];
         }),
       ),
     );

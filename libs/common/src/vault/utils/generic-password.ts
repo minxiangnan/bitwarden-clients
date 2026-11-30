@@ -33,7 +33,8 @@ export type NotesTrailer = {
 const SKIPPED_EXTRA_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 export function splitNotesTrailer(notes: string | null | undefined): NotesTrailer {
-  const source = notes ?? "";
+  // A non-string notes value must not throw: one bad cipher was taking down the whole list.
+  const source = typeof notes === "string" ? notes : "";
   const index = source.indexOf(GENERIC_PASSWORD_SENTINEL);
   if (index < 0) {
     return { text: source, extras: {} };
