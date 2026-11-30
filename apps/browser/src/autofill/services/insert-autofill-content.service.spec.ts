@@ -663,8 +663,20 @@ describe("InsertAutofillContentService", () => {
       expect(element.value).toBe(value);
     });
 
-    it("does not insert when aria-readonly is set", () => {
-      document.body.innerHTML = `<input type="text" id="username" aria-readonly="true" />`;
+    it("clears a transient readonly flag and inserts the value", () => {
+      document.body.innerHTML = `<input type="text" id="username" readonly aria-readonly="true" />`;
+      const element = document.getElementById("username") as HTMLInputElement;
+
+      insertAutofillContentService["insertValueIntoField"](element, "new-value");
+
+      expect(element.value).toBe("new-value");
+      expect(element.readOnly).toBe(false);
+      expect(element.hasAttribute("readonly")).toBe(false);
+      expect(element.hasAttribute("aria-readonly")).toBe(false);
+    });
+
+    it("does not insert into a disabled field", () => {
+      document.body.innerHTML = `<input type="text" id="username" disabled readonly />`;
       const element = document.getElementById("username") as HTMLInputElement;
       jest.spyOn(insertAutofillContentService as any, "handleInsertValueAndTriggerSimulatedEvents");
 
@@ -673,6 +685,8 @@ describe("InsertAutofillContentService", () => {
       expect(
         insertAutofillContentService["handleInsertValueAndTriggerSimulatedEvents"],
       ).not.toHaveBeenCalled();
+      expect(element.value).toBe("");
+      expect(element.readOnly).toBe(true);
     });
   });
 
