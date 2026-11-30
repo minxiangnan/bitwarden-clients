@@ -32,7 +32,6 @@ import {
 import AutofillField from "../models/autofill-field";
 import AutofillPageDetails from "../models/autofill-page-details";
 import { AutofillInlineMenuContentService } from "../overlay/inline-menu/abstractions/autofill-inline-menu-content.service";
-import { resolveCapturedPasswords } from "../utils/login-prompt";
 import { ElementWithOpId, FillableFormFieldElement, FormFieldElement } from "../types";
 import {
   currentlyInSandboxedIframe,
@@ -49,6 +48,7 @@ import {
   throttle,
 } from "../utils";
 import { EventSecurity } from "../utils/event-security";
+import { eventCommitsLogin, readCapturedLogin } from "../utils/login-prompt";
 import { getSubFrameUrlVariations } from "../utils/url-variations";
 
 import {
@@ -224,8 +224,9 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
       this.handleVisibilityChangeEvent,
     );
     globalThis.removeEventListener(EVENTS.FOCUSOUT, this.handleWindowFocusOutEvent);
-    globalThis.removeEventListener("pagehide", this.flushCapturedLogin);
-    globalThis.removeEventListener("pointerdown", this.flushCapturedLogin, true);
+    globalThis.removeEventListener("pagehide", this.commitCapturedLogin);
+    globalThis.removeEventListener("input", this.rememberLiveLoginInput, true);
+    globalThis.removeEventListener("pointerdown", this.flushCapturedLoginOnPointer, true);
     globalThis.removeEventListener("keydown", this.flushCapturedLoginOnEnter, true);
     this.uninstallProgrammaticCapture?.();
     this.uninstallProgrammaticCapture = null;
@@ -763,116 +764,32 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
       password: this.userFilledFields?.["password"]?.value || "",
       newPassword: this.userFilledFields?.["newPassword"]?.value || "",
     };
-    const resolved = resolveCapturedPasswords(this.passwordFieldsOnPage());
-    const password = current.password || this.lastNonEmptyLoginFields.password || resolved.password;
-    let newPassword =
-      current.newPassword || this.lastNonEmptyLoginFields.newPassword || resolved.newPassword;
-    // Qualifiers keep one slot per role, so a confirm field can overwrite the
-    // old password and hide the new one. The page-level read restores both.
-    if (!current.newPassword && !this.lastNonEmptyLoginFields.newPassword && resolved.newPassword) {
-      newPassword = resolved.newPassword;
-      if (resolved.password && resolved.password !== resolved.newPassword) {
-        return {
-          uri: globalThis.document.URL,
-          username:
-            current.username ||
-            this.lastNonEmptyLoginFields.username ||
-            this.liveUsernameFromPage(),
-          password: resolved.password,
-          newPassword,
-        };
-      }
+    const live = readCapturedLogin(globalThis.document);
+    const username = current.username || this.lastNonEmptyLoginFields.username || live.username;
+    // A qualifier keeps one slot per role, so a confirm field can overwrite the
+    // old password. A page that has a distinct old and new password wins.
+    if (live.password && live.newPassword && live.password !== live.newPassword) {
+      return {
+        uri: globalThis.document.URL,
+        username,
+        password: live.password,
+        newPassword: live.newPassword,
+      };
     }
     return {
       uri: globalThis.document.URL,
-      username:
-        current.username || this.lastNonEmptyLoginFields.username || this.liveUsernameFromPage(),
-      password,
-      newPassword,
+      username,
+      password: current.password || this.lastNonEmptyLoginFields.password || live.password,
+      newPassword:
+        current.newPassword || this.lastNonEmptyLoginFields.newPassword || live.newPassword,
     };
   };
-
-  /** Every password input on the page, including ones the qualifier missed. */
-  private passwordFieldsOnPage() {
-    const fields = globalThis.document.querySelectorAll<HTMLInputElement>('input[type="password"]');
-    return Array.from(fields).map((field) => ({
-      value: field.value || field.dataset?.zhLastValue || "",
-      autocomplete: field.getAttribute("autocomplete"),
-      hint: `${field.name} ${field.id} ${field.placeholder} ${field.getAttribute("aria-label") ?? ""}`,
-    }));
-  }
-
-  /**
-   * Reads a login value straight from the DOM. Field qualification can lag a
-   * navigation, and the two-step password page still needs the username that is
-   * on screen when the user continues.
-   */
-  private liveLoginFieldValue(selectors: string[]): string {
-    for (const selector of selectors) {
-      const fields = globalThis.document.querySelectorAll<HTMLInputElement>(selector);
-      for (const field of fields) {
-        if (field.value) {
-          return field.value;
-        }
-        const remembered = field.dataset?.zhLastValue;
-        if (remembered) {
-          return remembered;
-        }
-      }
-    }
-    return "";
-  }
-
-  /**
-   * Reads a username from fields a React page never marks with autocomplete.
-   * Labels such as "Username or email address" and names such as "user[login]" count.
-   */
-  private liveUsernameFromPage(): string {
-    const hinted = this.liveLoginFieldValue([
-      'input[autocomplete="username"]',
-      'input[autocomplete="email"]',
-      'input[type="email"]',
-      'input[type="hidden"][name*="user" i]',
-      'input[type="hidden"][name*="login" i]',
-      'input[type="hidden"][name*="email" i]',
-      'input[name="username" i]',
-      'input[name*="user" i]',
-      'input[name*="login" i]',
-      'input[name*="email" i]',
-      'input[id*="user" i]',
-      'input[id*="email" i]',
-      'input[placeholder*="email" i]',
-      'input[placeholder*="user" i]',
-      'input[aria-label*="email" i]',
-      'input[aria-label*="user" i]',
-    ]);
-    if (hinted) {
-      return hinted;
-    }
-
-    const inputs = globalThis.document.querySelectorAll<HTMLInputElement>(
-      'input[type="text"], input[type="email"], input:not([type])',
-    );
-    for (const field of inputs) {
-      if (!field.value || field.disabled || field.type === "password") {
-        continue;
-      }
-      const labelText = Array.from(field.labels ?? [])
-        .map((node) => node.textContent ?? "")
-        .join(" ");
-      const hint = `${field.name} ${field.id} ${field.placeholder} ${field.getAttribute("aria-label") ?? ""} ${labelText}`;
-      if (/user|email|e-mail|login|account|用户|邮箱|账号|帐号/i.test(hint)) {
-        return field.value;
-      }
-    }
-    return "";
-  }
 
   /**
    * Sends the latest login fields to the background. Called when a field is filled, when the
    * page is hidden, and before an in-page navigation clears the live fields.
    */
-  flushCapturedLogin = () => {
+  flushCapturedLogin = (committed = false) => {
     if (this.loginCaptureTimer != null) {
       clearTimeout(this.loginCaptureTimer);
       this.loginCaptureTimer = null;
@@ -881,7 +798,7 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     if (!data.username && !data.password && !data.newPassword) {
       return;
     }
-    void this.sendExtensionMessage("formFieldSubmitted", data);
+    void this.sendExtensionMessage("formFieldSubmitted", { ...data, committed });
   };
 
   private rememberLoginField(qualifier: string | undefined, value: string | undefined) {
@@ -1924,18 +1841,44 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     globalThis.addEventListener(EVENTS.MESSAGE, this.handleWindowMessageEvent);
     globalThis.document.addEventListener(EVENTS.VISIBILITYCHANGE, this.handleVisibilityChangeEvent);
     globalThis.addEventListener(EVENTS.FOCUSOUT, this.handleWindowFocusOutEvent);
-    globalThis.addEventListener("pagehide", this.flushCapturedLogin);
+    globalThis.addEventListener("pagehide", this.commitCapturedLogin);
+    globalThis.addEventListener("input", this.rememberLiveLoginInput, true);
     // pointerdown and Enter run before the page's handler clears the fields or calls fetch.
-    globalThis.addEventListener("pointerdown", this.flushCapturedLogin, true);
+    globalThis.addEventListener("pointerdown", this.flushCapturedLoginOnPointer, true);
     globalThis.addEventListener("keydown", this.flushCapturedLoginOnEnter, true);
     this.installProgrammaticCapture();
     this.installHistoryFlush();
     this.setOverlayRepositionEventListeners();
   };
 
+  private commitCapturedLogin = () => {
+    this.flushCapturedLogin(true);
+  };
+
+  private rememberLiveLoginInput = (event: Event) => {
+    const target = event.target;
+    if (target instanceof HTMLInputElement && target.value) {
+      target.dataset.zhLastValue = target.value;
+    }
+    const live = readCapturedLogin(globalThis.document);
+    if (live.username) {
+      this.lastNonEmptyLoginFields.username = live.username;
+    }
+    if (live.password) {
+      this.lastNonEmptyLoginFields.password = live.password;
+    }
+    if (live.newPassword) {
+      this.lastNonEmptyLoginFields.newPassword = live.newPassword;
+    }
+  };
+
+  private flushCapturedLoginOnPointer = (event: Event) => {
+    this.flushCapturedLogin(eventCommitsLogin(event));
+  };
+
   private flushCapturedLoginOnEnter = (event: KeyboardEvent) => {
     if (event.key === "Enter") {
-      this.flushCapturedLogin();
+      this.flushCapturedLogin(true);
     }
   };
 
@@ -1947,7 +1890,7 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     }
     this.uninstallProgrammaticCapture = installProgrammaticLoginCapture(
       globalThis.document,
-      this.flushCapturedLogin,
+      this.commitCapturedLogin,
     );
   }
 
@@ -1966,7 +1909,7 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     const history = globalThis.history;
     this.originalPushState = history.pushState.bind(history);
     this.originalReplaceState = history.replaceState.bind(history);
-    const flush = this.flushCapturedLogin;
+    const flush = this.commitCapturedLogin;
     const pushState = this.originalPushState;
     const replaceState = this.originalReplaceState;
     history.pushState = ((...args: Parameters<History["pushState"]>) => {

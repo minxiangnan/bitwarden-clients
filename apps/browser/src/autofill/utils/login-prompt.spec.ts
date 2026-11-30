@@ -3,7 +3,9 @@ import { genericPasswordNotes } from "@bitwarden/common/vault/utils/generic-pass
 
 import {
   decideLoginPrompt,
+  eventCommitsLogin,
   LoginPromptCipher,
+  readCapturedLogin,
   resolveCapturedPasswords,
   usernamesMatch,
 } from "./login-prompt";
@@ -206,6 +208,73 @@ describe("resolveCapturedPasswords", () => {
     expect(
       resolveCapturedPasswords([{ value: "login-pass", autocomplete: "current-password" }]),
     ).toEqual({ password: "login-pass", newPassword: "" });
+  });
+
+  it("reads a change-password page and lists every candidate when the old password matches more than one login", () => {
+    const holder = document.createElement("form");
+    holder.innerHTML = `
+      <input type="password" name="old" autocomplete="current-password" placeholder="旧密码">
+      <input type="password" name="next" autocomplete="new-password" placeholder="新密码">
+      <input type="password" name="confirm" autocomplete="new-password" placeholder="确认密码">
+    `;
+    document.body.append(holder);
+    const [oldPassword, newPassword, confirm] = holder.querySelectorAll("input");
+    oldPassword.value = "old-pass";
+    newPassword.value = "new-pass";
+    confirm.value = "new-pass";
+
+    const captured = readCapturedLogin(holder);
+    holder.remove();
+    expect(captured).toEqual({ username: "", password: "old-pass", newPassword: "new-pass" });
+    expect(
+      decideLoginPrompt({
+        ciphers: [login("ada", "ada", "old-pass"), login("bob", "bob", "other-pass")],
+        password: captured.password,
+        newPassword: captured.newPassword,
+      }),
+    ).toEqual({ action: "update", cipherIds: ["ada"], password: "new-pass" });
+    expect(
+      decideLoginPrompt({
+        ciphers: [login("ada", "ada", "kept"), login("bob", "bob", "other")],
+        password: captured.password,
+        newPassword: captured.newPassword,
+      }),
+    ).toEqual({ action: "update", cipherIds: ["ada", "bob"], password: "new-pass" });
+  });
+
+  it("still has the login after the form is removed, and a button outside the form commits it", () => {
+    const holder = document.createElement("div");
+    holder.innerHTML = `
+      <form><input name="username" placeholder="用户名"><input type="password" name="password"></form>
+      <button type="button">登录</button>
+    `;
+    document.body.append(holder);
+    const [username, password] = holder.querySelectorAll("input");
+    username.value = "ada";
+    password.value = "secret";
+    const captured = readCapturedLogin(document);
+    holder.querySelector("form")?.remove();
+    expect(readCapturedLogin(document)).toEqual({ username: "", password: "", newPassword: "" });
+    expect(
+      decideLoginPrompt({ ciphers: [], username: captured.username, password: captured.password }),
+    ).toEqual({ action: "save", username: "ada", password: "secret" });
+    expect(
+      decideLoginPrompt({
+        ciphers: [login("ada-id", "ada", "previous")],
+        username: captured.username,
+        password: captured.password,
+      }),
+    ).toEqual({ action: "update", cipherIds: ["ada-id"], password: "secret" });
+
+    const button = holder.querySelector("button");
+    const click = new MouseEvent("click", { bubbles: true });
+    Object.defineProperty(click, "target", { value: button });
+    expect(eventCommitsLogin(click)).toBe(true);
+    const enter = new KeyboardEvent("keydown", { key: "Enter" });
+    expect(eventCommitsLogin(enter)).toBe(true);
+    const typing = new KeyboardEvent("keydown", { key: "a" });
+    expect(eventCommitsLogin(typing)).toBe(false);
+    holder.remove();
   });
 
   it("uses autocomplete when the confirm field is still empty", () => {

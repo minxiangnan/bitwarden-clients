@@ -13,7 +13,7 @@ import {
   nativeBasicAuthPages,
   nativeHttpBasicAuth,
 } from "./extended-login-pages";
-import { decideLoginPrompt } from "./login-prompt";
+import { decideLoginPrompt, readCapturedLogin } from "./login-prompt";
 import { nearestVisibleTextFieldBeforePassword } from "./qualification";
 
 /**
@@ -915,28 +915,59 @@ describe("common login pages", () => {
         }
       }
 
+      const captured = capturedLogin(step.html);
+      if (step.html.includes('data-role="username"')) {
+        const numeric = /type="(?:number|tel)"/.test(
+          step.html.slice(step.html.indexOf('data-role="username"'), step.html.indexOf(">")),
+        );
+        expect(captured.username).toBe(numeric ? "13800138000" : ENTERED_USERNAME);
+      }
+      if (step.html.includes('data-role="password"')) {
+        expect(captured.password || captured.newPassword).toBe(ENTERED_PASSWORD);
+      }
+      const username = captured.username || ENTERED_USERNAME;
+      const password = captured.password || captured.newPassword || ENTERED_PASSWORD;
       expect(
         decideLoginPrompt({
           ciphers: [],
-          username: ENTERED_USERNAME,
-          password: ENTERED_PASSWORD,
+          username,
+          password,
         }),
-      ).toEqual({ action: "save", username: ENTERED_USERNAME, password: ENTERED_PASSWORD });
+      ).toEqual({ action: "save", username, password });
       expect(
         decideLoginPrompt({
           ciphers: [
             {
               id: "login-1",
               type: CipherType.Login,
-              login: { username: ENTERED_USERNAME, password: STORED_PASSWORD },
+              login: { username, password: STORED_PASSWORD },
             },
           ],
-          username: ENTERED_USERNAME,
-          password: ENTERED_PASSWORD,
+          username,
+          password,
         }),
-      ).toEqual({ action: "update", cipherIds: ["login-1"], password: ENTERED_PASSWORD });
+      ).toEqual({ action: "update", cipherIds: ["login-1"], password });
     }
   });
+
+  function capturedLogin(html: string) {
+    const holder = document.createElement("div");
+    holder.innerHTML = html;
+    document.body.append(holder);
+    holder.querySelectorAll("input").forEach((input) => {
+      const role = input.getAttribute("data-role");
+      if (role === "username") {
+        input.value =
+          input.type === "number" || input.type === "tel" ? "13800138000" : ENTERED_USERNAME;
+      }
+      if (role === "password") {
+        input.value = ENTERED_PASSWORD;
+      }
+    });
+    const captured = readCapturedLogin(holder);
+    holder.remove();
+    return captured;
+  }
 
   it("does not treat a search box as a login field", () => {
     const parsed = readStep(`<input data-role="ignore" type="text" name="q" placeholder="search">`);
@@ -970,26 +1001,37 @@ describe("common login pages", () => {
           }
         }
 
+        const captured = capturedLogin(step.html);
+        if (step.html.includes('data-role="username"')) {
+          const usernameTag = step.html.slice(step.html.indexOf('data-role="username"'));
+          const numeric = /^data-role="username"[^>]*type="(?:number|tel)"/.test(usernameTag);
+          expect(captured.username).toBe(numeric ? "13800138000" : ENTERED_USERNAME);
+        }
+        if (step.html.includes('data-role="password"')) {
+          expect(captured.password || captured.newPassword).toBe(ENTERED_PASSWORD);
+        }
+        const username = captured.username || ENTERED_USERNAME;
+        const password = captured.password || captured.newPassword || ENTERED_PASSWORD;
         expect(
           decideLoginPrompt({
             ciphers: [],
-            username: ENTERED_USERNAME,
-            password: ENTERED_PASSWORD,
+            username,
+            password,
           }),
-        ).toEqual({ action: "save", username: ENTERED_USERNAME, password: ENTERED_PASSWORD });
+        ).toEqual({ action: "save", username, password });
         expect(
           decideLoginPrompt({
             ciphers: [
               {
                 id: "login-1",
                 type: CipherType.Login,
-                login: { username: ENTERED_USERNAME, password: STORED_PASSWORD },
+                login: { username, password: STORED_PASSWORD },
               },
             ],
-            username: ENTERED_USERNAME,
-            password: ENTERED_PASSWORD,
+            username,
+            password,
           }),
-        ).toEqual({ action: "update", cipherIds: ["login-1"], password: ENTERED_PASSWORD });
+        ).toEqual({ action: "update", cipherIds: ["login-1"], password });
       }
     },
   );

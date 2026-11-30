@@ -234,3 +234,125 @@ export function resolveCapturedPasswords(fields: CapturedPasswordField[]): {
   }
   return { password: tagged[0]?.value ?? "", newPassword: "" };
 }
+
+export type CapturedLogin = {
+  username: string;
+  password: string;
+  newPassword: string;
+};
+
+const PASSWORD_HINT = /password|passwd|密码|密碼/i;
+const USERNAME_HINT =
+  /user|email|e-mail|login|account|identifier|loginfmt|phone|mobile|tel|手机|邮箱|邮件|账号|帐号|账户|用户名|用户/i;
+const SEARCH_HINT = /search|query|\bq\b|find|搜索|查找/i;
+const CODE_HINT = /captcha|otp|one-time|totp|验证码|校验码|短信码|动态码/i;
+
+function fieldHint(field: HTMLInputElement): string {
+  const labelText = Array.from(field.labels ?? [])
+    .map((node) => node.textContent ?? "")
+    .join(" ");
+  return `${field.name} ${field.id} ${field.placeholder} ${field.getAttribute("autocomplete") ?? ""} ${field.getAttribute("aria-label") ?? ""} ${labelText}`;
+}
+
+function fieldValue(field: HTMLInputElement): string {
+  return field.value || field.dataset?.zhLastValue || "";
+}
+
+function isSearchOrCode(field: HTMLInputElement): boolean {
+  const hint = fieldHint(field);
+  return field.type === "search" || SEARCH_HINT.test(hint) || CODE_HINT.test(hint);
+}
+
+function isPasswordLike(field: HTMLInputElement): boolean {
+  if (field.type === "hidden" || field.disabled) {
+    return false;
+  }
+  if (field.type === "password") {
+    return true;
+  }
+  if (field.type !== "text" && field.type !== "") {
+    return false;
+  }
+  return PASSWORD_HINT.test(fieldHint(field));
+}
+
+/**
+ * Reads a login from the live DOM. It does not wait for field qualification or
+ * the autofill poll. A password that is still `type="text"` counts. A phone or
+ * numeric account box counts as the username. Old, new, and confirm boxes are
+ * split into the current password and the password to store.
+ */
+export function readCapturedLogin(root: ParentNode): CapturedLogin {
+  const inputs = Array.from(root.querySelectorAll<HTMLInputElement>("input"));
+  const passwords = inputs.filter(isPasswordLike).map((field) => ({
+    value: fieldValue(field),
+    autocomplete: field.getAttribute("autocomplete"),
+    hint: fieldHint(field),
+  }));
+  const resolved = resolveCapturedPasswords(passwords);
+  const passwordFields = new Set(inputs.filter(isPasswordLike));
+  const candidates = inputs.filter(
+    (field) =>
+      !passwordFields.has(field) &&
+      !field.disabled &&
+      field.type !== "hidden" &&
+      field.type !== "submit" &&
+      field.type !== "button" &&
+      field.type !== "checkbox" &&
+      field.type !== "radio" &&
+      !isSearchOrCode(field),
+  );
+
+  const looksLikeUsername = (field: HTMLInputElement) => {
+    const autocomplete = (field.getAttribute("autocomplete") ?? "").toLowerCase();
+    return (
+      field.type === "email" ||
+      field.type === "tel" ||
+      autocomplete.includes("username") ||
+      autocomplete.includes("email") ||
+      autocomplete.includes("tel") ||
+      USERNAME_HINT.test(fieldHint(field))
+    );
+  };
+  const firstPassword = inputs.find(isPasswordLike);
+  const beforePassword = firstPassword
+    ? candidates.filter(
+        (field) =>
+          (field.compareDocumentPosition(firstPassword) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+      )
+    : candidates;
+  const pool = beforePassword.length > 0 ? beforePassword : candidates;
+  const hinted = pool.filter(looksLikeUsername);
+  const chosen =
+    hinted.length > 0 ? hinted[hinted.length - 1] : pool.length === 1 ? pool[0] : undefined;
+  let username = chosen ? fieldValue(chosen) : "";
+  if (!username) {
+    const hidden = inputs.find(
+      (field) =>
+        field.type === "hidden" && USERNAME_HINT.test(fieldHint(field)) && fieldValue(field),
+    );
+    if (hidden) {
+      username = fieldValue(hidden);
+    }
+  }
+
+  return { username, password: resolved.password, newPassword: resolved.newPassword };
+}
+
+/** Submit, Enter, and a button click commit the login. Typing does not. */
+export function eventCommitsLogin(event: Event): boolean {
+  if (event.type === "submit" || event.type === "pagehide") {
+    return true;
+  }
+  if (event.type === "keydown" && (event as KeyboardEvent).key === "Enter") {
+    return true;
+  }
+  if (event.type !== "click" && event.type !== "pointerdown") {
+    return false;
+  }
+  const target = event.target;
+  if (!(target instanceof Element)) {
+    return false;
+  }
+  return target.closest("button, [type='submit'], [role='button']") != null;
+}

@@ -5,7 +5,7 @@ import AutofillPageDetails from "../models/autofill-page-details";
 import AutofillService from "../services/autofill.service";
 import { InlineMenuFieldQualificationService } from "../services/inline-menu-field-qualification.service";
 
-import { decideLoginPrompt } from "./login-prompt";
+import { decideLoginPrompt, readCapturedLogin } from "./login-prompt";
 import { nearestVisibleTextFieldBeforePassword } from "./qualification";
 
 /**
@@ -243,13 +243,39 @@ describe("business login pages", () => {
       const username = fields[roles.findIndex((field) => field.role === "username")];
       expect(filledUsername).toBe(username);
 
+      const holder = document.createElement("div");
+      holder.innerHTML = roles
+        .map(
+          (field) =>
+            `<input data-role="${field.role}" type="${field.type ?? "text"}" name="${field.htmlName ?? ""}" id="${field.htmlID ?? ""}" placeholder="${field.placeholder ?? ""}">`,
+        )
+        .join("");
+      document.body.append(holder);
+      holder.querySelectorAll("input").forEach((input) => {
+        const role = input.getAttribute("data-role");
+        if (role === "username") {
+          input.value = ENTERED_USERNAME;
+        }
+        if (role === "password") {
+          input.value = ENTERED_PASSWORD;
+        }
+      });
+      const captured = readCapturedLogin(holder);
+      holder.remove();
+      expect(captured.username).toBe(ENTERED_USERNAME);
+      expect(captured.password || captured.newPassword).toBe(ENTERED_PASSWORD);
+
       expect(
         decideLoginPrompt({
           ciphers: [],
-          username: ENTERED_USERNAME,
-          password: ENTERED_PASSWORD,
+          username: captured.username,
+          password: captured.password || captured.newPassword,
         }),
-      ).toEqual({ action: "save", username: ENTERED_USERNAME, password: ENTERED_PASSWORD });
+      ).toEqual({
+        action: "save",
+        username: captured.username,
+        password: captured.password || captured.newPassword,
+      });
 
       expect(
         decideLoginPrompt({

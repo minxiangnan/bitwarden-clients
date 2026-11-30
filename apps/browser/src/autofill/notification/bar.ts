@@ -6,8 +6,8 @@ import type { FolderView } from "@bitwarden/common/vault/models/view/folder.view
 
 import { sendRuntimeMessage } from "../../platform/browser/runtime-channel";
 import { NotificationCipherData } from "../content/components/cipher/types";
-import { themes } from "../content/components/constants/styles";
 import { CollectionView, I18n, OrgView } from "../content/components/common-types";
+import { themes } from "../content/components/constants/styles";
 import { AtRiskNotification } from "../content/components/notification/at-risk-password/container";
 import { NotificationConfirmationContainer } from "../content/components/notification/confirmation/container";
 import { NotificationContainer } from "../content/components/notification/container";
@@ -260,8 +260,24 @@ async function initNotificationBar(message: NotificationBarWindowMessage) {
     );
   }
 
-  // Default scenario: add or update password
+  // Default scenario: add or update password. Paint the title before the vault
+  // list finishes decrypting, so the prompt is on screen while candidates load.
   const orgId = selectedVaultSignal.get();
+  const notificationConfig = {
+    ...notificationBarIframeInitData,
+    headerMessage,
+    type: notificationType,
+    theme: resolvedTheme,
+    notificationTestId,
+    personalVaultIsAllowed: !personalVaultDisallowed,
+    handleCloseNotification,
+    handleNeverAction,
+    handleSaveAction,
+    handleEditOrUpdateAction,
+    i18n,
+    ciphers: notificationBarIframeInitData.ciphers ?? [],
+  };
+  render(NotificationContainer(notificationConfig), document.body);
 
   await Promise.all([
     new Promise<OrgView[]>((resolve) => sendPlatformMessage({ command: "bgGetOrgData" }, resolve)),
@@ -286,16 +302,12 @@ async function initNotificationBar(message: NotificationBarWindowMessage) {
     // @TODO use context to avoid prop drilling
     return render(
       NotificationContainer({
+        ...notificationConfig,
         ...notificationBarIframeInitData,
         headerMessage,
         type: notificationType,
         theme: resolvedTheme,
         notificationTestId,
-        personalVaultIsAllowed: !personalVaultDisallowed,
-        handleCloseNotification,
-        handleNeverAction,
-        handleSaveAction,
-        handleEditOrUpdateAction,
         i18n,
       }),
       document.body,

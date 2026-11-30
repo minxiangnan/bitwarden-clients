@@ -51,6 +51,8 @@ export type ModifyLoginCipherFormDataForTab = Map<chrome.tabs.Tab["id"], ModifyL
 export type OverlayNotificationsExtensionMessage = {
   command: string;
   details?: AutofillPageDetails;
+  /** True when the user submitted, pressed Enter, or clicked a button. Typing is false. */
+  committed?: boolean;
 } & ModifyLoginCipherFormData;
 
 type OverlayNotificationsMessageParams = { message: OverlayNotificationsExtensionMessage };
