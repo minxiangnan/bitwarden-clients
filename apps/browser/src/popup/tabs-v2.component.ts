@@ -113,12 +113,6 @@ export class TabsV2Component {
             icon: VaultInactive,
             iconActive: VaultActive,
           },
-          {
-            label: "generator",
-            page: "/tabs/generator",
-            icon: GeneratorInactive,
-            iconActive: GeneratorActive,
-          },
           ...(authenticatorSupported
             ? [
                 {
@@ -129,6 +123,12 @@ export class TabsV2Component {
                 } as BottomNavigationButton,
               ]
             : []),
+          {
+            label: "generator",
+            page: "/tabs/generator",
+            icon: GeneratorInactive,
+            iconActive: GeneratorActive,
+          },
           ...(SHOW_SEND && sendEnabled
             ? [
                 {

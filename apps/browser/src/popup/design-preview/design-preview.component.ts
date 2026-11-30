@@ -3,9 +3,28 @@ import { toSignal } from "@angular/core/rxjs-interop";
 import { ActivatedRoute } from "@angular/router";
 import { BehaviorSubject, map } from "rxjs";
 
-import { ButtonModule, FormFieldModule, IconModule, ItemModule } from "@bitwarden/components";
+import {
+  GeneratorActive,
+  GeneratorInactive,
+  SettingsActive,
+  SettingsInactive,
+  VaultActive,
+  VaultInactive,
+} from "@bitwarden/assets/svg";
+import {
+  BottomNavigationButton,
+  BottomNavigationComponent,
+  ButtonModule,
+  FormFieldModule,
+  IconModule,
+  ItemModule,
+} from "@bitwarden/components";
 
 import { catalogExtras } from "../../authenticator/authenticator-groups";
+import {
+  AuthenticatorActive,
+  AuthenticatorInactive,
+} from "../../authenticator/authenticator-icons";
 import { AuthenticatorEntryView } from "../../authenticator/authenticator.models";
 import { AuthenticatorGroupsComponent } from "../../authenticator/popup/authenticator-groups.component";
 import { AuthenticatorListComponent } from "../../authenticator/popup/authenticator-list.component";
@@ -129,6 +148,7 @@ function previewAuthenticator(): AuthenticatorService {
     ItemModule,
     AuthenticatorGroupsComponent,
     AuthenticatorListComponent,
+    BottomNavigationComponent,
     GeneratorPreviewComponent,
     UriMatchPreviewComponent,
   ],
@@ -146,9 +166,40 @@ export class DesignPreviewComponent {
 
   protected readonly tabs = [
     { id: "vault", label: "密码库" },
-    { id: "generator", label: "生成器" },
     { id: "authenticator", label: "验证器" },
+    { id: "generator", label: "生成器" },
     { id: "settings", label: "设置" },
+  ];
+
+  /**
+   * Product icons, in product order. The authenticator link points at this preview so the
+   * second tab can show the selected state without leaving the page.
+   */
+  protected readonly tabbarButtons: BottomNavigationButton[] = [
+    {
+      label: "vault",
+      page: "/tabs/vault",
+      icon: VaultInactive,
+      iconActive: VaultActive,
+    },
+    {
+      label: "authenticator",
+      page: "/design-preview",
+      icon: AuthenticatorInactive,
+      iconActive: AuthenticatorActive,
+    },
+    {
+      label: "generator",
+      page: "/tabs/generator",
+      icon: GeneratorInactive,
+      iconActive: GeneratorActive,
+    },
+    {
+      label: "settings",
+      page: "/tabs/settings",
+      icon: SettingsInactive,
+      iconActive: SettingsActive,
+    },
   ];
 
   protected title(): string {
@@ -176,6 +227,9 @@ export class DesignPreviewComponent {
     const screen = this.screen();
     if (screen === "generator") {
       return "generator";
+    }
+    if (screen === "authenticator" || screen === "groups" || screen === "tabbar") {
+      return "authenticator";
     }
     if (
       screen === "settings" ||

@@ -4,6 +4,11 @@
   <app-authenticator-groups />
 } @else if (screen() === "uri-match") {
   <app-uri-match-preview />
+} @else if (screen() === "tabbar") {
+  <popup-page>
+    <popup-header slot="header" pageTitle="验证器"></popup-header>
+    <bit-bottom-navigation slot="footer" [navButtons]="tabbarButtons" />
+  </popup-page>
 } @else {
   <popup-page>
     <popup-header slot="header" [pageTitle]="title()"></popup-header>
