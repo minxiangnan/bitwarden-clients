@@ -63,16 +63,16 @@ export class BrowserLoginTotpLinkService implements LoginTotpLinkService {
     return createLinkedTotp(input, username, siteName);
   }
 
-  async apply(otpauth: string, cipherId: string): Promise<void> {
-    await this.authenticator.setLoginTotp(cipherId, otpauth);
+  async apply(otpauth: string, cipherId: string): Promise<Date | null> {
+    return await this.authenticator.setLoginTotp(cipherId, otpauth);
   }
 
   async detach(
     totp: string,
     cipherId: string | null,
     label: { name: string; issuer: string },
-  ): Promise<void> {
-    await this.authenticator.detachLoginTotp(totp, cipherId, label);
+  ): Promise<Date | null> {
+    return await this.authenticator.detachLoginTotp(totp, cipherId, label);
   }
 
   openAuthenticator(entryId: string): void {

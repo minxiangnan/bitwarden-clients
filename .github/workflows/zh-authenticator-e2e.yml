@@ -1,0 +1,81 @@
+# Drives the unpacked authenticator extension against a Vaultwarden instance.
+# Google Chrome ignores --load-extension, so the job uses Playwright's Chromium.
+
+name: 验证器端到端
+
+on:
+  workflow_dispatch:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: Playwright 与 Vaultwarden
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get Node version
+        id: node
+        run: |
+          node_nvmrc=$(cat .nvmrc)
+          echo "version=${node_nvmrc/v/}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          cache: npm
+          cache-dependency-path: package-lock.json
+          node-version: ${{ steps.node.outputs.version }}
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Start Vaultwarden
+        run: |
+          docker run -d --name zh-e2e-vw -p 8225:80 \
+            -e SIGNUPS_ALLOWED=true \
+            -e SIGNUPS_VERIFY=false \
+            -e DOMAIN=http://127.0.0.1:8225 \
+            -e WEB_VAULT_ENABLED=false \
+            vaultwarden/server:testing
+          for _ in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8225/alive; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs zh-e2e-vw
+          exit 1
+
+      - name: Seed the vault
+        run: node apps/browser/e2e-zh/seed.mjs
+        env:
+          ZH_E2E_SERVER: http://127.0.0.1:8225
+
+      - name: Build the Chrome extension
+        working-directory: apps/browser
+        run: NODE_OPTIONS=--max-old-space-size=8192 npm run build:prod:chrome
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run the extension suite
+        run: xvfb-run --auto-servernum npx playwright test -c apps/browser/e2e-zh/playwright.config.ts
+        env:
+          ZH_E2E_SERVER: http://127.0.0.1:8225
+          ZH_E2E_EXTENSION: ${{ github.workspace }}/apps/browser/build
+
+      - name: Upload failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: zh-e2e-${{ github.sha }}
+          path: apps/browser/e2e-zh/test-results
+          if-no-files-found: ignore

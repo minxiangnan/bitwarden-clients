@@ -379,6 +379,13 @@ export class CipherService implements CipherServiceAbstraction {
       // Temporary serial decrypt until https://bitwarden.atlassian.net/browse/PM-46138 merges.
       // const result = await this.cipherSdkService.getAllDecrypted(userId);
       const result = await this.temporary_get_all_decrypted(userId);
+      if (result == null) {
+        sdkMeasurement.finish([
+          ["Items", 0],
+          ["Failures", 0],
+        ]);
+        return [];
+      }
       sdkMeasurement.finish([
         ["Items", result.successes.length],
         ["Failures", result.failures.length],
@@ -398,7 +405,9 @@ export class CipherService implements CipherServiceAbstraction {
   }
 
   // Temporary: decrypts one cipher at a time, so SDK memory never grows to the vault size.
-  private async temporary_get_all_decrypted(userId: UserId): Promise<DecryptAllCiphersResult> {
+  private async temporary_get_all_decrypted(
+    userId: UserId,
+  ): Promise<DecryptAllCiphersResult | null> {
     const encrypted = Object.values(await firstValueFrom(this.ciphers$(userId)));
     const result: DecryptAllCiphersResult = { successes: [], failures: [] };
 
@@ -406,7 +415,12 @@ export class CipherService implements CipherServiceAbstraction {
       const cipher = new Cipher(data);
       try {
         result.successes.push(await this.decrypt(cipher, userId));
-      } catch {
+      } catch (error) {
+        // Unlock decrypts once before the user key is back. Those misses are not broken items.
+        const text = error instanceof Error ? error.message : String(error);
+        if (text.includes("Missing Key")) {
+          return null;
+        }
         const failed = new CipherView(cipher);
         failed.name = "[error: cannot decrypt]";
         failed.decryptionFailure = true;

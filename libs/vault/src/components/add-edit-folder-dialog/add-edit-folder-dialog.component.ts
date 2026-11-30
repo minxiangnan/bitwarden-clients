@@ -218,11 +218,10 @@ export class AddEditFolderDialogComponent implements AfterViewInit, OnInit {
 
   /** Success toast key for the current variant. */
   private savedMessageKey(): string {
-    if (!this.vfo1Enabled()) {
-      return "editedFolder";
+    if (this.variant === "edit") {
+      return this.vfo1Enabled() ? "folderEdited" : "editedFolder";
     }
-
-    return this.variant === "edit" ? "folderEdited" : "addedFolder";
+    return "addedFolder";
   }
 
   get title() {

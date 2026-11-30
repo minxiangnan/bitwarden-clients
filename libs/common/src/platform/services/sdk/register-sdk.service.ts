@@ -29,6 +29,7 @@ import { RegisterSdkService } from "../../abstractions/sdk/register-sdk.service"
 import { SdkClientFactory } from "../../abstractions/sdk/sdk-client-factory";
 import { SdkLoadService } from "../../abstractions/sdk/sdk-load.service";
 import { toSdkDevice, UserNotLoggedInError } from "../../abstractions/sdk/sdk.service";
+import { semverClientVersion } from "../../misc/client-version";
 import { Rc } from "../../misc/reference-counting/rc";
 import { StateProvider } from "../../state";
 
@@ -208,7 +209,9 @@ export class DefaultRegisterSdkService implements RegisterSdkService {
       deviceType: toSdkDevice(this.platformUtilsService.getDevice()),
       deviceIdentifier: await this.appIdService.getAppId(),
       userAgent: this.userAgent ?? navigator.userAgent,
-      bitwardenClientVersion: await this.platformUtilsService.getApplicationVersionNumber(),
+      bitwardenClientVersion: semverClientVersion(
+        await this.platformUtilsService.getApplicationVersionNumber(),
+      ),
     };
   }
 }

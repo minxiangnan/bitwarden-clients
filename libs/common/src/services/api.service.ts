@@ -100,6 +100,7 @@ import { UserId } from "../types/guid";
 import { AttachmentResponse } from "../vault/models/response/attachment.response";
 import { CipherResponse } from "../vault/models/response/cipher.response";
 
+import { semverClientVersion } from "../platform/misc/client-version";
 import { InsecureUrlNotAllowedError } from "./api-errors";
 
 export type HttpOperations = {
@@ -166,6 +167,7 @@ export class ApiService implements ApiServiceAbstraction {
     if (this.customUserAgent != null) {
       headers.set("User-Agent", this.customUserAgent);
     }
+    await this.applyPlatformHeaders(headers);
 
     const identityToken =
       request instanceof UserApiTokenRequest
@@ -1184,7 +1186,7 @@ export class ApiService implements ApiServiceAbstraction {
     headers.set("Bitwarden-Client-Name", this.platformUtilsService.getClientType());
     headers.set(
       "Bitwarden-Client-Version",
-      await this.platformUtilsService.getApplicationVersionNumber(),
+      semverClientVersion(await this.platformUtilsService.getApplicationVersionNumber()),
     );
     const packageType = await this.platformUtilsService.packageType();
     if (packageType != null) {
@@ -1350,6 +1352,7 @@ export class ApiService implements ApiServiceAbstraction {
     if (this.customUserAgent != null) {
       headers.set("User-Agent", this.customUserAgent);
     }
+    await this.applyPlatformHeaders(headers);
 
     const env = await firstValueFrom(this.environmentService.getEnvironment$(userId));
     const decodedToken = await this.tokenService.decodeAccessToken(userId);

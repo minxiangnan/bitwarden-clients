@@ -118,7 +118,7 @@ describe("AddEditFolderDialogComponent", () => {
       await component.submit();
 
       expect(showToast).toHaveBeenCalledWith({
-        message: "editedFolder",
+        message: "addedFolder",
         title: "",
         variant: "success",
       });

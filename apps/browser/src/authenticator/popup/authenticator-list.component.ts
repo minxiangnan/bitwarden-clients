@@ -93,7 +93,7 @@ import { McpAccessService } from "./mcp-access.service";
       }
       [data-authenticator-row].cdk-drag-animating,
       .cdk-drop-list-dragging [data-authenticator-row]:not(.cdk-drag-placeholder) {
-        transition: transform 200ms ease;
+        transition: none;
       }
       @media (prefers-reduced-motion: reduce) {
         [data-authenticator-row].cdk-drag-preview {

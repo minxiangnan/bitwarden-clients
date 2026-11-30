@@ -15,6 +15,12 @@ import { CipherView } from "../models/view/cipher.view";
 /** Ciphers per SDK decrypt call, which bounds the SDK's peak memory. */
 const DECRYPT_BATCH_SIZE = 250;
 
+/** The user key is gone while the vault is locking or still unlocking. */
+function vaultKeyMissing(error: unknown): boolean {
+  const text = error instanceof Error ? error.message : String(error);
+  return text.includes("Missing Key");
+}
+
 export class DefaultCipherEncryptionService implements CipherEncryptionService {
   constructor(
     private sdkService: SdkService,
@@ -149,7 +155,12 @@ export class DefaultCipherEncryptionService implements CipherEncryptionService {
           return clientCipherView;
         }),
         catchError((error: unknown) => {
-          this.logService.error(`Failed to decrypt cipher ${error}`);
+          const message = `Failed to decrypt cipher ${error}`;
+          if (vaultKeyMissing(error)) {
+            this.logService.warning(message);
+            return throwError(() => error);
+          }
+          this.logService.error(message);
           return EMPTY;
         }),
       ),
@@ -172,7 +183,12 @@ export class DefaultCipherEncryptionService implements CipherEncryptionService {
 
               successful.push(clientCipherView);
             } catch (error) {
-              this.logService.error(`Failed to decrypt cipher ${cipher.id}: ${error}`);
+              const message = `Failed to decrypt cipher ${cipher.id}: ${error}`;
+              if (vaultKeyMissing(error)) {
+                this.logService.warning(message);
+                break;
+              }
+              this.logService.error(message);
               const failedView = new CipherView(cipher);
               failedView.name = "[error: cannot decrypt]";
               failedView.decryptionFailure = true;

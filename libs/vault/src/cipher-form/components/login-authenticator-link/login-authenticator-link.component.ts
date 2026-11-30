@@ -22,6 +22,7 @@ import {
   TotpLinkCandidate,
 } from "../../abstractions/login-totp-link.service";
 import { TotpCaptureService } from "../../abstractions/totp-capture.service";
+import { CipherFormContainer } from "../../cipher-form-container";
 
 @Component({
   selector: "vault-login-authenticator-link",
@@ -126,6 +127,7 @@ export class LoginAuthenticatorLinkComponent {
   private readonly toast = inject(ToastService);
   private readonly i18n = inject(I18nService);
   private readonly capture = inject(TotpCaptureService, { optional: true });
+  private readonly form = inject(CipherFormContainer);
 
   protected readonly mode = signal<"idle" | "pick" | "create">("idle");
   protected readonly query = signal("");
@@ -242,6 +244,10 @@ export class LoginAuthenticatorLinkComponent {
     void this.commit(result.otpauth);
   }
 
+  private rememberRevision(revisionDate: Date | null): void {
+    rememberOn(this.form, revisionDate);
+  }
+
   private async commit(otpauth: string): Promise<void> {
     this.totpControl().setValue(otpauth);
     this.totpControl().markAsDirty();
@@ -252,7 +258,7 @@ export class LoginAuthenticatorLinkComponent {
     }
     this.busy.set(true);
     try {
-      await this.link.apply(otpauth, cipherId);
+      this.rememberRevision(await this.link.apply(otpauth, cipherId));
       this.mode.set("idle");
     } catch (error) {
       this.toast.showToast({
@@ -271,11 +277,20 @@ export class LoginAuthenticatorLinkComponent {
     }
     this.busy.set(true);
     try {
-      const secret = await this.capture.captureTotpSecret();
+      const secret = await Promise.race([
+        this.capture.captureTotpSecret(),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 8000)),
+      ]);
       if (secret) {
         this.draft.set(secret);
         this.confirmCreate();
+        return;
       }
+      this.toast.showToast({
+        variant: "error",
+        title: null,
+        message: this.i18n.t("authenticatorScanEmpty"),
+      });
     } catch {
       this.toast.showToast({
         variant: "error",
@@ -320,10 +335,12 @@ export class LoginAuthenticatorLinkComponent {
     }
     this.busy.set(true);
     try {
-      await this.link.detach(card.source, this.cipherId(), {
-        name: card.name,
-        issuer: card.issuer,
-      });
+      this.rememberRevision(
+        await this.link.detach(card.source, this.cipherId(), {
+          name: card.name,
+          issuer: card.issuer,
+        }),
+      );
       this.totpControl().setValue("");
       this.totpControl().markAsDirty();
       this.mode.set("idle");
@@ -337,6 +354,16 @@ export class LoginAuthenticatorLinkComponent {
       this.busy.set(false);
     }
   }
+}
+
+function rememberOn(form: CipherFormContainer, revisionDate: Date | null): void {
+  if (revisionDate == null) {
+    return;
+  }
+  form.patchCipher((cipher) => {
+    cipher.revisionDate = revisionDate;
+    return cipher;
+  });
 }
 
 function formatCode(code: string): string {
