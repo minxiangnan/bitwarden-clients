@@ -7,6 +7,8 @@ export class WebAuthnIFrame {
   private iframe: HTMLIFrameElement = null;
   private connectorLink: HTMLAnchorElement;
   private parseFunction = this.parseMessage.bind(this);
+  private frameReady = false;
+  private pendingMessages: any[] = [];
 
   constructor(
     private win: Window,
@@ -42,6 +44,9 @@ export class WebAuthnIFrame {
       this.connectorLink.href = `${this.webVaultUrl}/webauthn-connector.html?${params}`;
       this.iframe = this.win.document.getElementById("webauthn_iframe") as HTMLIFrameElement;
       this.iframe.allow = "publickey-credentials-get " + new URL(this.webVaultUrl).origin;
+      this.frameReady = false;
+      this.pendingMessages = [];
+      this.iframe.addEventListener("load", () => this.handleFrameLoad());
       this.iframe.src = this.connectorLink.href;
 
       this.win.addEventListener("message", this.parseFunction, false);
@@ -57,11 +62,53 @@ export class WebAuthnIFrame {
   }
 
   sendMessage(message: any) {
-    if (!this.iframe || !this.iframe.src || !this.iframe.contentWindow) {
+    if (
+      !this.iframe ||
+      !this.iframe.isConnected ||
+      !this.iframe.src ||
+      !this.iframe.contentWindow
+    ) {
+      this.pendingMessages = [];
       return;
     }
 
-    this.iframe.contentWindow.postMessage(message, this.iframe.src);
+    if (!this.frameReady) {
+      this.pendingMessages.push(message);
+      return;
+    }
+
+    let targetOrigin: string;
+    try {
+      targetOrigin = new URL(this.iframe.src).origin;
+    } catch {
+      return;
+    }
+
+    try {
+      this.iframe.contentWindow.postMessage(message, targetOrigin);
+    } catch {
+      // The connector frame is gone or still on the parent origin.
+    }
+  }
+
+  private handleFrameLoad() {
+    if (!this.iframe || this.isBlankFrame(this.iframe)) {
+      return;
+    }
+
+    this.frameReady = true;
+    const queued = this.pendingMessages;
+    this.pendingMessages = [];
+    queued.forEach((message) => this.sendMessage(message));
+  }
+
+  private isBlankFrame(iframe: HTMLIFrameElement): boolean {
+    try {
+      const href = iframe.contentWindow?.location?.href ?? "";
+      return href === "" || href === "about:blank";
+    } catch {
+      return false;
+    }
   }
 
   base64Encode(str: string): string {

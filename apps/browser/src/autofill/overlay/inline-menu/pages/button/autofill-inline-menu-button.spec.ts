@@ -152,4 +152,22 @@ describe("AutofillInlineMenuButton", () => {
       expect(colorSchemeMetaTag.getAttribute("content")).toBe("normal");
     });
   });
+
+  it("announces ready to the menu container using the parent origin", () => {
+    window.history.pushState(
+      null,
+      "",
+      `/?parentOrigin=${encodeURIComponent("chrome-extension://id")}`,
+    );
+    const postMessage = jest.spyOn(globalThis.parent, "postMessage");
+
+    document.createElement("autofill-inline-menu-button");
+
+    expect(postMessage).toHaveBeenCalledWith(
+      { command: "inlineMenuPageReady" },
+      "chrome-extension://id",
+    );
+    expect(postMessage).not.toHaveBeenCalledWith(expect.anything(), "*");
+    window.history.pushState(null, "", "/");
+  });
 });

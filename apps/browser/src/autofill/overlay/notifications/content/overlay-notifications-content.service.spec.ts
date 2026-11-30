@@ -18,6 +18,17 @@ describe("OverlayNotificationsContentService", () => {
   let bodyAppendChildSpy: jest.SpyInstance;
   let postMessageSpy: jest.SpyInstance<void, Parameters<Window["postMessage"]>>;
 
+  function signalNotificationBarReady() {
+    const iframe = overlayNotificationsContentService["notificationBarIframeElement"];
+    globalThis.dispatchEvent(
+      new MessageEvent("message", {
+        data: { command: "initNotificationBar" },
+        origin: overlayNotificationsContentService["extensionOrigin"],
+        source: iframe?.contentWindow ?? null,
+      }),
+    );
+  }
+
   beforeEach(() => {
     jest.useFakeTimers();
     jest.spyOn(utils, "sendExtensionMessage").mockImplementation(async () => null);
@@ -208,6 +219,16 @@ describe("OverlayNotificationsContentService", () => {
       globalThis.dispatchEvent(
         new MessageEvent("message", {
           data: { command: "initNotificationBar" },
+          origin: "https://github.com",
+          source: overlayNotificationsContentService["notificationBarIframeElement"]?.contentWindow,
+        }),
+      );
+      expect(postMessageSpy).not.toHaveBeenCalled();
+
+      globalThis.dispatchEvent(
+        new MessageEvent("message", {
+          data: { command: "initNotificationBar" },
+          origin: overlayNotificationsContentService["extensionOrigin"],
           source: overlayNotificationsContentService["notificationBarIframeElement"]?.contentWindow,
         }),
       );
@@ -236,6 +257,7 @@ describe("OverlayNotificationsContentService", () => {
 
       openChangeNotificationBar("site-a-cipher");
       await flushPromises();
+      signalNotificationBarReady();
 
       postMessageSpy.mockClear();
 
@@ -251,6 +273,54 @@ describe("OverlayNotificationsContentService", () => {
         }),
         overlayNotificationsContentService["extensionOrigin"],
       );
+    });
+
+    it("queues a save result until the bar is ready, and drops it if the frame is gone", async () => {
+      sendMockExtensionMessage({
+        command: "openNotificationBar",
+        data: {
+          type: NotificationType.ChangePassword,
+          typeData: mock<NotificationTypeData>(),
+        },
+      });
+      await flushPromises();
+
+      sendMockExtensionMessage({
+        command: "saveCipherAttemptCompleted",
+        data: { error: "nope" },
+      });
+
+      expect(postMessageSpy).not.toHaveBeenCalled();
+
+      overlayNotificationsContentService["notificationBarIframeElement"]?.remove();
+      signalNotificationBarReady();
+
+      expect(postMessageSpy).not.toHaveBeenCalled();
+    });
+
+    it("does not report an origin mismatch when the loaded frame has navigated away", async () => {
+      sendMockExtensionMessage({
+        command: "openNotificationBar",
+        data: {
+          type: NotificationType.ChangePassword,
+          typeData: mock<NotificationTypeData>(),
+        },
+      });
+      await flushPromises();
+      signalNotificationBarReady();
+      postMessageSpy.mockImplementation(() => {
+        throw new DOMException(
+          "The target origin provided does not match the recipient window's origin.",
+          "SecurityError",
+        );
+      });
+
+      expect(() =>
+        sendMockExtensionMessage({
+          command: "saveCipherAttemptCompleted",
+          data: { error: undefined },
+        }),
+      ).not.toThrow();
     });
   });
 
@@ -353,6 +423,8 @@ describe("OverlayNotificationsContentService", () => {
         },
       });
       await flushPromises();
+      signalNotificationBarReady();
+      postMessageSpy.mockClear();
     });
 
     it("sends a message to the notification bar iframe indicating that the save attempt completed", () => {

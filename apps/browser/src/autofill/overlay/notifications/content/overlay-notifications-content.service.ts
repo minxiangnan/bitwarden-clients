@@ -7,6 +7,7 @@ import {
   NotificationTypes,
 } from "../../../notification/abstractions/notification-bar";
 import { sendExtensionMessage, setElementStyles } from "../../../utils";
+import { ExtensionIframeChannel, commandIs } from "../../../utils/extension-iframe-channel";
 import {
   NotificationsExtensionMessage,
   OverlayNotificationsContentService as OverlayNotificationsContentServiceInterface,
@@ -21,6 +22,7 @@ export class OverlayNotificationsContentService implements OverlayNotificationsC
   private currentNotificationBarType: NotificationType | null = null;
   private showAnimations: boolean = true;
   private readonly extensionOrigin: string;
+  private readonly notificationBarChannel = new ExtensionIframeChannel();
   private notificationBarContainerStyles: Partial<CSSStyleDeclaration> = {
     height: "400px",
     width: "430px",
@@ -176,9 +178,8 @@ export class OverlayNotificationsContentService implements OverlayNotificationsC
     if (!this.notificationBarRootElement && !this.notificationBarIframeElement) {
       this.createNotificationBarIframeElement(initData);
       this.createNotificationBarElement();
-
-      this.setupInitNotificationBarMessageListener(initData);
       this.attachNotificationBar();
+      this.listenForNotificationBarReady(initData);
       return;
     }
     this.attachNotificationBar();
@@ -273,33 +274,26 @@ export class OverlayNotificationsContentService implements OverlayNotificationsC
   }
 
   /**
-   * Sets up the message listener for the initialization of the notification bar.
-   * This will send the initialization data to the notification bar iframe.
-   *
-   * @param initData - The initialization data for the notification bar.
+   * Waits until the notification bar document posts its ready command from the
+   * extension origin, then delivers the init message. Anything sent before that
+   * stays queued. A frame that is still about:blank keeps the page origin, so
+   * posting earlier throws.
    */
-  private setupInitNotificationBarMessageListener(initData: NotificationBarIframeInitData) {
-    const handleInitNotificationBarMessage = (event: MessageEvent) => {
-      const { source, data } = event;
-      if (
-        !this.notificationBarIframeElement?.contentWindow ||
-        source !== this.notificationBarIframeElement.contentWindow ||
-        data?.command !== "initNotificationBar"
-      ) {
-        return;
-      }
-
-      this.sendMessageToNotificationBarIframe({
-        command: "initNotificationBar",
-        initData,
-        parentOrigin: globalThis.location.origin,
-      });
-      globalThis.removeEventListener("message", handleInitNotificationBarMessage);
-    };
-
-    if (this.notificationBarIframeElement) {
-      globalThis.addEventListener("message", handleInitNotificationBarMessage);
+  private listenForNotificationBarReady(initData: NotificationBarIframeInitData) {
+    if (!this.notificationBarIframeElement) {
+      return;
     }
+
+    this.notificationBarChannel.listen(
+      this.notificationBarIframeElement,
+      (origin) => origin === this.extensionOrigin,
+      (data) => commandIs(data, "initNotificationBar"),
+    );
+    this.sendMessageToNotificationBarIframe({
+      command: "initNotificationBar",
+      initData,
+      parentOrigin: globalThis.location.origin,
+    });
   }
 
   /**
@@ -322,6 +316,7 @@ export class OverlayNotificationsContentService implements OverlayNotificationsC
    * @param closedByUserAction - Whether the notification bar was closed by the user.
    */
   private closeNotificationBar(closedByUserAction: boolean = false) {
+    this.notificationBarChannel.close();
     if (!this.notificationBarRootElement && !this.notificationBarIframeElement) {
       return;
     }
@@ -359,9 +354,7 @@ export class OverlayNotificationsContentService implements OverlayNotificationsC
    * @param message - The message to send to the notification bar iframe.
    */
   private sendMessageToNotificationBarIframe(message: Record<string, any>) {
-    if (this.notificationBarIframeElement?.contentWindow) {
-      this.notificationBarIframeElement.contentWindow.postMessage(message, this.extensionOrigin);
-    }
+    this.notificationBarChannel.send(message);
   }
 
   /**

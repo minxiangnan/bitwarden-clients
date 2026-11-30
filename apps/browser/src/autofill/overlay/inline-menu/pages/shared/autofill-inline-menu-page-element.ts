@@ -23,6 +23,20 @@ export class AutofillInlineMenuPageElement extends HTMLElement {
     super();
 
     this.shadowDom = this.attachShadow({ mode: "closed" });
+    this.announcePageReady();
+  }
+
+  /**
+   * Tells the menu container this document has loaded. The container will not
+   * post into the frame until it sees this, so an about:blank document never
+   * receives the init payload.
+   */
+  private announcePageReady() {
+    const parentOrigin = new URLSearchParams(globalThis.location.search).get("parentOrigin");
+    if (!parentOrigin) {
+      return;
+    }
+    globalThis.parent.postMessage({ command: "inlineMenuPageReady" }, parentOrigin);
   }
 
   /**
