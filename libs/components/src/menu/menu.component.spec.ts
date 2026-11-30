@@ -4,7 +4,7 @@ import { By } from "@angular/platform-browser";
 
 import { TooltipDirective } from "../tooltip/tooltip.directive";
 
-import { defaultPositions } from "./default-positions";
+import { defaultPositions, orderedMenuPositions } from "./default-positions";
 import { MenuTriggerForDirective } from "./menu-trigger-for.directive";
 
 import { MenuModule } from "./index";
@@ -24,6 +24,26 @@ console.error = (...args: unknown[]) => {
   }
   originalError(...args);
 };
+
+describe("orderedMenuPositions", () => {
+  it("tries the opposite side before a side menu flips above or below", () => {
+    expect(orderedMenuPositions("after-start").map((position) => position.id)).toEqual([
+      "after-start",
+      "before-start",
+      "below-start",
+      "below-end",
+      "above-start",
+      "above-end",
+    ]);
+    expect(
+      orderedMenuPositions("before-start")
+        .map((position) => position.id)
+        .slice(0, 2),
+    ).toEqual(["before-start", "after-start"]);
+    expect(orderedMenuPositions()[0].id).toBe("below-start");
+    expect(orderedMenuPositions("above-end")[0].id).toBe("above-end");
+  });
+});
 
 describe("Menu", () => {
   let fixture: ComponentFixture<TestAppComponent>;
@@ -129,6 +149,8 @@ describe("Menu — with position input", () => {
       "below-start",
       "below-end",
       "above-start",
+      "after-start",
+      "before-start",
     ]);
   });
 });

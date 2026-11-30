@@ -183,6 +183,7 @@
             </button>
             <button
               type="button"
+              #rowTrigger="menuTrigger"
               data-zh-auth-menu
               class="tw-shrink-0 tw-border-0 tw-bg-transparent tw-p-1 tw-text-sm tw-leading-none tw-text-muted"
               [disabled]="readOnly() || entry.undecryptable || busyId() !== null"
@@ -197,6 +198,7 @@
                   type="button"
                   bitMenuItem
                   [disabled]="isFirst(entry, shown())"
+                  (mouseenter)="closeGroupMenu()"
                   (click)="moveEntry(entry, shown().indexOf(entry) - 1, shown(), orderList)"
                 >
                   {{ "authenticatorMoveUp" | i18n }}
@@ -205,6 +207,7 @@
                   type="button"
                   bitMenuItem
                   [disabled]="isLast(entry, shown())"
+                  (mouseenter)="closeGroupMenu()"
                   (click)="moveEntry(entry, shown().indexOf(entry) + 1, shown(), orderList)"
                 >
                   {{ "authenticatorMoveDown" | i18n }}
@@ -213,22 +216,36 @@
                   type="button"
                   bitMenuItem
                   [disabled]="isFirst(entry, shown())"
+                  (mouseenter)="closeGroupMenu()"
                   (click)="moveEntry(entry, 0, shown(), orderList)"
                 >
                   {{ "authenticatorMoveTop" | i18n }}
                 </button>
               }
-              @for (group of namedGroups(); track group.id) {
-                <button type="button" bitMenuItem (click)="assignGroup(entry, group.id)">
-                  {{ "authenticatorMoveToGroup" | i18n: group.name }}
+              @if (namedGroups().length > 0) {
+                <button
+                  type="button"
+                  bitMenuItem
+                  data-zh-group-menu
+                  #groupTrigger="menuTrigger"
+                  [bitMenuTriggerFor]="groupMenu"
+                  menuPosition="after-start"
+                  [menuBackdrop]="false"
+                  [menuKeepOpen]="true"
+                  (click)="$event.stopPropagation(); showGroupMenu(groupTrigger, rowTrigger, entry)"
+                  (mouseenter)="showGroupMenu(groupTrigger, rowTrigger, entry)"
+                  (mouseleave)="scheduleCloseGroupMenu()"
+                >
+                  {{ "authenticatorMoveToGroupMenu" | i18n }}
+                  <bit-icon name="bwi-angle-right" slot="end" />
                 </button>
               }
-              @if (entryGroupId(entry)) {
-                <button type="button" bitMenuItem (click)="assignGroup(entry, null)">
-                  {{ "authenticatorMoveToUngrouped" | i18n }}
-                </button>
-              }
-              <button type="button" bitMenuItem (click)="edit(entry)">
+              <button
+                type="button"
+                bitMenuItem
+                (mouseenter)="closeGroupMenu()"
+                (click)="edit(entry)"
+              >
                 {{ "edit" | i18n }}
               </button>
             </bit-menu>
@@ -236,5 +253,25 @@
         </li>
       }
     </ul>
+    <bit-menu #groupMenu hidden [ariaLabel]="'authenticatorMoveToGroupMenu' | i18n">
+      @if (groupMenuEntry(); as menuEntry) {
+        <div
+          data-zh-group-submenu
+          (mouseenter)="holdGroupMenu()"
+          (mouseleave)="scheduleCloseGroupMenu()"
+        >
+          @for (group of destinationGroups(menuEntry); track group.id) {
+            <button type="button" bitMenuItem (click)="moveEntryToGroup(group.id)">
+              {{ group.name }}
+            </button>
+          }
+          @if (entryGroupId(menuEntry)) {
+            <button type="button" bitMenuItem (click)="moveEntryToGroup(null)">
+              {{ "authenticatorLeaveGroup" | i18n }}
+            </button>
+          }
+        </div>
+      }
+    </bit-menu>
   }
 </popup-page>

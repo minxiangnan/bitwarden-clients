@@ -4,6 +4,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   inject,
   signal,
@@ -23,6 +24,7 @@ import {
   FormFieldModule,
   IconModule,
   MenuModule,
+  MenuTriggerForDirective,
   ToastService,
 } from "@bitwarden/components";
 
@@ -118,6 +120,10 @@ export class AuthenticatorListComponent {
   private readonly mcp = inject(McpAccessService);
   protected readonly aliases = signal<Record<string, string>>({});
   private readonly codes = new Map<string, string>();
+  private readonly groupMenuCloseTimer = signal<ReturnType<typeof setTimeout> | null>(null);
+  private readonly openGroupTrigger = signal<MenuTriggerForDirective | null>(null);
+  protected readonly groupMenuEntry = signal<AuthenticatorEntryView | null>(null);
+  private readonly groupMenuRow = signal<MenuTriggerForDirective | null>(null);
 
   protected readonly query = signal("");
   protected readonly scanning = signal(false);
@@ -182,6 +188,7 @@ export class AuthenticatorListComponent {
   );
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => this.clearGroupMenuTimer());
     const probe = this.authenticator.confirmServer;
     if (typeof probe === "function") {
       void probe.call(this.authenticator);
@@ -352,6 +359,58 @@ export class AuthenticatorListComponent {
 
   protected entryGroupId(entry: AuthenticatorEntryView): string | null {
     return groupIdOf(entry, this.namedGroups());
+  }
+
+  /** Groups the submenu can offer. The entry's current group is left out. */
+  protected destinationGroups(entry: AuthenticatorEntryView) {
+    const current = this.entryGroupId(entry);
+    return this.namedGroups().filter((group) => group.id !== current);
+  }
+
+  protected showGroupMenu(
+    trigger: MenuTriggerForDirective,
+    rowTrigger: MenuTriggerForDirective,
+    entry: AuthenticatorEntryView,
+  ): void {
+    this.clearGroupMenuTimer();
+    this.groupMenuEntry.set(entry);
+    this.groupMenuRow.set(rowTrigger);
+    this.openGroupTrigger.set(trigger);
+    trigger.open();
+  }
+
+  protected holdGroupMenu(): void {
+    this.clearGroupMenuTimer();
+  }
+
+  protected scheduleCloseGroupMenu(): void {
+    this.clearGroupMenuTimer();
+    this.groupMenuCloseTimer.set(setTimeout(() => this.closeGroupMenu(), 200));
+  }
+
+  protected closeGroupMenu(): void {
+    this.clearGroupMenuTimer();
+    this.openGroupTrigger()?.close();
+    this.openGroupTrigger.set(null);
+  }
+
+  protected moveEntryToGroup(groupId: string | null): void {
+    const entry = this.groupMenuEntry();
+    const rowTrigger = this.groupMenuRow();
+    this.clearGroupMenuTimer();
+    if (entry == null || rowTrigger == null) {
+      return;
+    }
+    void this.assignGroup(entry, groupId);
+    rowTrigger.close();
+  }
+
+  private clearGroupMenuTimer(): void {
+    const timer = this.groupMenuCloseTimer();
+    if (timer != null) {
+      clearTimeout(timer);
+      this.groupMenuCloseTimer.set(null);
+    }
   }
 
   protected async assignGroup(

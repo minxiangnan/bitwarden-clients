@@ -9904,16 +9904,10 @@
   "authenticatorGroupDrop": {
     "message": "Drop here"
   },
-  "authenticatorMoveToGroup": {
-    "message": "Move to $NAME$",
-    "placeholders": {
-      "name": {
-        "content": "$1",
-        "example": "Work"
-      }
-    }
+  "authenticatorMoveToGroupMenu": {
+    "message": "Move to group"
   },
-  "authenticatorMoveToUngrouped": {
-    "message": "Move to Ungrouped"
+  "authenticatorLeaveGroup": {
+    "message": "Remove from group"
   }
 }

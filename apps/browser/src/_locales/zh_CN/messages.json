@@ -9904,16 +9904,10 @@
   "authenticatorGroupDrop": {
     "message": "拖到这里"
   },
-  "authenticatorMoveToGroup": {
-    "message": "移到$NAME$",
-    "placeholders": {
-      "name": {
-        "content": "$1",
-        "example": "工作"
-      }
-    }
+  "authenticatorMoveToGroupMenu": {
+    "message": "移动到分组"
   },
-  "authenticatorMoveToUngrouped": {
-    "message": "移到未分组"
+  "authenticatorLeaveGroup": {
+    "message": "移出分组"
   }
 }

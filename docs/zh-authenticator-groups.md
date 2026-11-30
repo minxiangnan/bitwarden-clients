@@ -67,7 +67,7 @@ Under that row, one quiet line: 最近使用, 扫描当前标签页, 更多. The
 
 Search narrows entries first. Chip counts use that same set. Empty named groups remain visible. Recent-only does the same, then the selected chip.
 
-A 400ms press-and-hold drags a row in `全部` and inside one group. The drop writes `zh.totp.order` with the same midpoint rules (step 1000, gap 0.001) and does not change `zh.totp.group`. Moving an entry into another group is the row ⋮ menu: 移到 a named group, or 移到未分组 when it already has one. There is no multi-select.
+A 400ms press-and-hold drags a row in `全部` and inside one group. The drop writes `zh.totp.order` with the same midpoint rules (step 1000, gap 0.001) and does not change `zh.totp.group`. The row ⋮ menu keeps 上移, 下移, 置顶, and 编辑. Moving between groups is one item, 移动到分组, which opens a submenu of the other groups. The current group is not listed. If the entry is already in a group, the submenu ends with 移出分组. The submenu scrolls when there are many groups. There is no multi-select.
 
 With no named groups, the row is `全部` plus `编辑`.
 
