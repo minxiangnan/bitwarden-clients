@@ -6,7 +6,11 @@
   </popup-header>
 
   <div data-zh-update-panel>
-    @if (notice(); as current) {
+    @if (failed() && shown() == null) {
+      <div data-zh-update-error role="alert" data-testid="check-update-failed">
+        <p class="tw-m-0 tw-text-sm tw-font-semibold">{{ failureKey() | i18n }}</p>
+      </div>
+    } @else if (shown(); as current) {
       <div data-zh-update-versions data-testid="check-update-versions">
         <div>
           <p class="tw-text-xs tw-text-muted">{{ "authenticatorCurrentVersion" | i18n }}</p>
@@ -23,6 +27,7 @@
           {{ current.notes }}
         </div>
       }
+      <p class="tw-m-0 tw-text-xs tw-text-muted">{{ "authenticatorUpdateHint" | i18n }}</p>
     } @else {
       <div data-testid="check-update-current" data-zh-update-versions>
         <div>
@@ -32,16 +37,11 @@
           <p class="tw-mb-0 tw-mt-1 tw-text-xs tw-text-muted">{{ releaseVersion }}</p>
         </div>
       </div>
-      @if (failed()) {
-        <p class="tw-m-0 tw-text-xs tw-text-muted" data-testid="check-update-failed">
-          {{ "authenticatorUpdateFailed" | i18n }}
-        </p>
-      }
     }
   </div>
 
   <popup-footer slot="footer">
-    @if (notice(); as current) {
+    @if (shown(); as current) {
       <button
         bitButton
         type="button"
@@ -77,6 +77,8 @@
       >
         @if (checking()) {
           {{ "authenticatorCheckingUpdate" | i18n }}
+        } @else if (failed()) {
+          {{ "authenticatorRecheck" | i18n }}
         } @else {
           {{ "authenticatorCheckNow" | i18n }}
         }

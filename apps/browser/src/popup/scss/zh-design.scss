@@ -1057,6 +1057,14 @@ bit-bottom-navigation button {
   font-size: 16px;
 }
 
+[data-zh-update-error] {
+  padding: 12px 14px;
+  border: 1px solid var(--zh-line);
+  border-radius: 12px;
+  background: var(--zh-primary-soft);
+  color: var(--zh-ink);
+}
+
 @media (prefers-reduced-motion: reduce) {
   :is(button, a)[bitbutton]:active {
     transform: none;

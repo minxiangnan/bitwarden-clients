@@ -24,11 +24,23 @@ import {
   type UpdateNotice,
 } from "./extension-update";
 
+export type UpdateCheckFailure = "rate-limit" | "network";
+
 export type UpdateCheckResult = {
   ok: boolean;
   statusText: string;
   noticeVersion: string | null;
+  /** Set when this check found a newer release. Null means this build is current. */
+  notice: UpdateNotice | null;
+  /** Set when GitHub could not be read. The page must not claim the build is current. */
+  failure: UpdateCheckFailure | null;
 };
+
+export class UpdateRequestError extends Error {
+  constructor(readonly reason: UpdateCheckFailure) {
+    super(reason);
+  }
+}
 
 type UpdateDeps = {
   now?: number;
@@ -273,14 +285,8 @@ export async function checkForExtensionUpdate(deps: UpdateDeps = {}): Promise<Up
   }
 
   try {
-    const response = await (deps.fetchImpl ?? fetch)(`${RELEASES_URL}?per_page=100`, {
-      headers: { Accept: "application/vnd.github+json" },
-      cache: "no-store",
-    });
-    if (!response.ok) {
-      throw new Error(`GitHub releases ${response.status}`);
-    }
-    const release = selectLatestRelease(await response.json());
+    const payload = await readReleasePages(deps.fetchImpl ?? fetch, deps.force === true, now);
+    const release = selectLatestRelease(payload);
     const next: StoredExtensionUpdate = {
       ...previous,
       checkedAt: now,
@@ -296,18 +302,97 @@ export async function checkForExtensionUpdate(deps: UpdateDeps = {}): Promise<Up
         ? `发现新版本 ${notice.version}。解压覆盖到同一文件夹并点刷新。`
         : `已是最新版本 ${currentVersion}`,
       noticeVersion: notice?.version ?? null,
+      notice,
+      failure: null,
     };
-  } catch {
+  } catch (error) {
     try {
       await writeState({ ...previous, attemptedAt: now });
     } catch {
       // A failed check stays silent. The next visit retries after the short cache.
     }
+    const failure = error instanceof UpdateRequestError ? error.reason : "network";
     return {
       ok: false,
-      statusText: "检查失败，请稍后再试",
+      statusText:
+        failure === "rate-limit"
+          ? "检查失败，请求过于频繁，请稍后再试"
+          : "检查失败，请检查网络后再试",
       noticeVersion: null,
+      notice: null,
+      failure,
     };
+  }
+}
+
+/**
+ * GitHub lists releases by publish time, and a republished older tag can come
+ * first. Read every page, then let selectLatestRelease pick the highest semver.
+ * `cache: "no-store"` skips the HTTP cache. A manual check also changes the URL.
+ */
+async function readReleasePages(
+  fetchImpl: typeof fetch,
+  bustCache: boolean,
+  now: number,
+): Promise<unknown[]> {
+  const collected: unknown[] = [];
+  let next: string | null = `${RELEASES_URL}?per_page=100${bustCache ? `&t=${now}` : ""}`;
+  for (let page = 0; page < 10 && next != null; page += 1) {
+    const response = await fetchImpl(next, {
+      cache: "no-store",
+      headers: {
+        Accept: "application/vnd.github+json",
+        "Cache-Control": "no-cache",
+        Pragma: "no-cache",
+      },
+    });
+    const status = responseStatus(response);
+    if (status === 403 || status === 429) {
+      throw new UpdateRequestError("rate-limit");
+    }
+    if (!response.ok) {
+      throw new UpdateRequestError("network");
+    }
+    const body: unknown = await response.json();
+    if (!Array.isArray(body)) {
+      throw new UpdateRequestError("network");
+    }
+    collected.push(...body);
+    next = nextReleaseUrl(response);
+  }
+  return collected;
+}
+
+function responseStatus(response: { ok: boolean; status?: number }): number {
+  if (typeof response.status === "number") {
+    return response.status;
+  }
+  return response.ok ? 200 : 0;
+}
+
+function nextReleaseUrl(response: {
+  headers?: { get?: (name: string) => string | null };
+}): string | null {
+  const headers = response.headers;
+  if (headers == null || typeof headers.get !== "function") {
+    return null;
+  }
+  const link = headers.get("link") ?? headers.get("Link");
+  if (link == null) {
+    return null;
+  }
+  const match = /<([^>]+)>;\s*rel="next"/.exec(link);
+  if (match == null) {
+    return null;
+  }
+  try {
+    const url = new URL(match[1]);
+    if (url.hostname !== "api.github.com") {
+      return null;
+    }
+    return url.toString();
+  } catch {
+    return null;
   }
 }
 
@@ -334,6 +419,8 @@ function cachedUpdateResult(
       ? `发现新版本 ${notice.version}。解压覆盖到同一文件夹并点刷新。`
       : `已是最新版本 ${currentVersion}`,
     noticeVersion: notice?.version ?? null,
+    notice,
+    failure: null,
   };
 }
 

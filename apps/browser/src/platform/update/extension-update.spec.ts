@@ -58,6 +58,43 @@ describe("extension update selection", () => {
     expect(latest?.notes).toBe("说明 1.1.9");
   });
 
+  it("picks 1.3.13 when an older republished 1.3.9 release is listed first", () => {
+    const listed = (tag: string, extra: Record<string, unknown> = {}) => ({
+      ...release(tag),
+      ...extra,
+    });
+    // GitHub ordered a real response this way: 1.3.9 was created earlier and
+    // republished, so it leads the list even though 1.3.13 is newer.
+    const listedFirst = [
+      listed("v-zh-authenticator-1.3.9"),
+      listed("v-zh-authenticator-1.3.13"),
+      listed("v-zh-authenticator-1.3.12"),
+      listed("v-zh-authenticator-1.3.11"),
+      listed("v-zh-authenticator-1.3.10"),
+      listed("v-zh-authenticator-android-2.0.0"),
+      listed("v-zh-authenticator-1.3.14", { prerelease: true }),
+      listed("v-zh-authenticator-1.3.15", { draft: true }),
+    ];
+
+    expect(selectLatestRelease(listedFirst)?.version).toBe("1.3.13");
+    expect(selectLatestRelease(listedFirst)?.tag).toBe("v-zh-authenticator-1.3.13");
+  });
+
+  it("compares 1.3.10 as newer than 1.3.9", () => {
+    // Lexical order is the trap: "1.3.10" < "1.3.9" and "1.3.9" > "1.3.13".
+    expect("1.3.10" > "1.3.9").toBe(false);
+    expect("1.3.9" > "1.3.13").toBe(true);
+    expect(isNewerVersion("1.3.10", "1.3.9")).toBe(true);
+    expect(isNewerVersion("1.3.13", "1.3.9")).toBe(true);
+    expect(isNewerVersion("1.3.9", "1.3.13")).toBe(false);
+    expect(isNewerVersion("1.3.9", "1.3.10")).toBe(false);
+  });
+
+  it("treats a non-array body as no release", () => {
+    expect(selectLatestRelease({ message: "Not Found" })).toBeNull();
+    expect(selectLatestRelease(null)).toBeNull();
+  });
+
   it("compares numeric segments so 1.1.10 is newer than 1.1.9", () => {
     expect(compareVersions("1.1.10", "1.1.9")).toBeGreaterThan(0);
     expect(isNewerVersion("1.1.9", AUTHENTICATOR_RELEASE_VERSION)).toBe(false);
@@ -83,7 +120,7 @@ describe("extension update selection", () => {
     expect(isNewerVersion("1.3.8", "1.3.7")).toBe(true);
     expect(isNewerVersion("1.3.9", "1.3.8")).toBe(true);
     expect(isNewerVersion("1.3.8", "1.3.9")).toBe(false);
-    expect(AUTHENTICATOR_RELEASE_VERSION).toBe("1.3.13");
+    expect(AUTHENTICATOR_RELEASE_VERSION).toBe("1.3.14");
     expect(isNewerVersion("1.1.8", "1.1.9")).toBe(false);
   });
 

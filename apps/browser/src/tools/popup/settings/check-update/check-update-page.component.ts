@@ -10,7 +10,10 @@ import { PopOutComponent } from "../../../../platform/popup/components/pop-out.c
 import { PopupFooterComponent } from "../../../../platform/popup/layout/popup-footer.component";
 import { PopupHeaderComponent } from "../../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../../platform/popup/layout/popup-page.component";
-import { AUTHENTICATOR_RELEASE_VERSION } from "../../../../platform/update/extension-update";
+import {
+  AUTHENTICATOR_RELEASE_VERSION,
+  type UpdateNotice,
+} from "../../../../platform/update/extension-update";
 import {
   checkForExtensionUpdate,
   watchUpdateNotice,
@@ -34,8 +37,20 @@ export class CheckUpdatePageComponent {
   private readonly router = inject(Router);
   protected readonly releaseVersion = AUTHENTICATOR_RELEASE_VERSION;
   protected readonly notice = toSignal(watchUpdateNotice(), { initialValue: null });
+  /** Undefined until this page's own check returns. Then it wins over storage. */
+  private readonly freshNotice = signal<UpdateNotice | null | undefined>(undefined);
   protected readonly checking = signal(false);
   protected readonly failed = signal(false);
+  protected readonly failureKey = signal("authenticatorUpdateFailed");
+
+  /** The release this visit actually found, or the one already stored. */
+  protected shown(): UpdateNotice | null {
+    const fresh = this.freshNotice();
+    if (fresh !== undefined) {
+      return fresh;
+    }
+    return this.notice() ?? null;
+  }
 
   protected async checkNow(): Promise<void> {
     if (this.checking()) {
@@ -43,9 +58,25 @@ export class CheckUpdatePageComponent {
     }
     this.checking.set(true);
     this.failed.set(false);
-    const result = await checkForExtensionUpdate({ force: true });
-    this.checking.set(false);
-    this.failed.set(!result.ok);
+    try {
+      const result = await checkForExtensionUpdate({ force: true });
+      this.checking.set(false);
+      if (result.ok) {
+        this.failed.set(false);
+        this.freshNotice.set(result.notice);
+        return;
+      }
+      this.failed.set(true);
+      this.failureKey.set(
+        result.failure === "rate-limit"
+          ? "authenticatorUpdateRateLimited"
+          : "authenticatorUpdateFailed",
+      );
+    } catch {
+      this.checking.set(false);
+      this.failed.set(true);
+      this.failureKey.set("authenticatorUpdateFailed");
+    }
   }
 
   protected back(): void {
