@@ -540,8 +540,9 @@ export class CollectAutofillContentService implements CollectAutofillContentServ
     }
 
     if (fieldElementsWithOpid.length > 1) {
+      // console.debug stays off the chrome://extensions Errors panel.
       // eslint-disable-next-line no-console
-      console.warn(`More than one element found with opid ${opid}`);
+      console.debug(`More than one element found with opid ${opid}`);
     }
 
     return fieldElementsWithOpid[0];
@@ -780,8 +781,9 @@ export class CollectAutofillContentService implements CollectAutofillContentServ
         iframeSrc,
         iframeTargetedFields,
       }).catch((error: unknown) => {
+        // console.debug stays off the chrome://extensions Errors panel.
         // eslint-disable-next-line no-console
-        console.warn(
+        console.debug(
           `[CollectAutofillContent] Failed to route targeted fields for iframe ${iframeSrc}:`,
           error,
         );

@@ -1,3 +1,4 @@
+const fs = require("fs");
 const path = require("path");
 const webpack = require("webpack");
 const HtmlWebpackPlugin = require("html-webpack-plugin");
@@ -127,7 +128,19 @@ module.exports.buildConfig = function buildConfig(params) {
     },
   ];
 
+  const silenceExtensionConsole = fs.readFileSync(
+    path.resolve(__dirname, "src/platform/silence-extension-console.js"),
+    "utf8",
+  );
+
   const requiredPlugins = [
+    // First bytes of every entry. Chrome records console.error and console.warn
+    // on chrome://extensions, so production bundles silence both before other code runs.
+    new webpack.BannerPlugin({
+      banner: silenceExtensionConsole,
+      raw: true,
+      entryOnly: true,
+    }),
     new webpack.SourceMapDevToolPlugin({
       exclude: [/content\/.*/, /notification\/.*/, /overlay\/.*/],
       filename: "[file].map",

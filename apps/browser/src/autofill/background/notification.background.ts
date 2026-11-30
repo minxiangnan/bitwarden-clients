@@ -193,8 +193,9 @@ export default class NotificationBackground {
     action: (tab: chrome.tabs.Tab) => void | Promise<void>,
   ): Promise<void> {
     if (!sender.tab) {
+      // console.debug stays off the chrome://extensions Errors panel.
       // eslint-disable-next-line no-console
-      console.warn(`Extension message handler called without sender.tab:${sender.tab}`);
+      console.debug(`Extension message handler called without sender.tab:${sender.tab}`);
       return;
     }
     await action(sender.tab);
