@@ -83,7 +83,10 @@ describe("VaultHeaderComponent", () => {
         },
         {
           provide: VaultPopupItemsService,
-          useValue: mock<VaultPopupItemsService>({ searchText$: new BehaviorSubject("") }),
+          useValue: mock<VaultPopupItemsService>({
+            searchText$: new BehaviorSubject(""),
+            activeCiphers$: new BehaviorSubject([]),
+          }),
         },
         {
           provide: SyncService,

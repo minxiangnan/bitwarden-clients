@@ -1,16 +1,18 @@
 import { CommonModule } from "@angular/common";
-import { Component } from "@angular/core";
+import { Component, inject } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
 import { combineLatest, map, Observable } from "rxjs";
 
 import { JslibModule } from "@bitwarden/angular/jslib.module";
 import { CipherType } from "@bitwarden/common/vault/enums";
 import { CipherViewLikeUtils } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
+import { matchesPopupCipherType } from "@bitwarden/common/vault/utils/generic-password";
 import { TypographyModule } from "@bitwarden/components";
 
 import BrowserPopupUtils from "../../../../../platform/browser/browser-popup-utils";
 import { VaultPopupAutofillService } from "../../../services/vault-popup-autofill.service";
 import { VaultPopupItemsService } from "../../../services/vault-popup-items.service";
+import { VaultTypeBrowseService } from "../../../services/vault-type-browse.service";
 import { PopupCipherViewLike } from "../../../views/popup-cipher.view";
 import { SimplifiedAutofillInfoComponent } from "../simplified-autofill-info/simplified-autofill-info.component";
 import { VaultListItemsContainerComponent } from "../vault-list-items-container/vault-list-items-container.component";
@@ -33,8 +35,17 @@ export class AutofillVaultListItemsComponent {
    * The list of ciphers that can be used to autofill the current page.
    * @protected
    */
-  protected autofillCiphers$: Observable<PopupCipherViewLike[]> =
-    this.vaultPopupItemsService.autoFillCiphers$;
+  private readonly typeBrowse = inject(VaultTypeBrowseService);
+
+  /** Suggestions for the current page, narrowed by the type chip without leaving the vault. */
+  protected autofillCiphers$: Observable<PopupCipherViewLike[]> = combineLatest([
+    this.vaultPopupItemsService.autoFillCiphers$,
+    this.typeBrowse.applied$,
+  ]).pipe(
+    map(([ciphers, type]) =>
+      type == null ? ciphers : ciphers.filter((cipher) => matchesPopupCipherType(cipher, type)),
+    ),
+  );
 
   /**
    * Flag indicating whether the refresh button should be shown. Only shown when the popup is within the FF sidebar.

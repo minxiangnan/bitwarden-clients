@@ -107,6 +107,7 @@ import { UriMatchBadgeComponent } from "../uri-match/uri-match-badge.component";
 import { VaultFiltersTourComponent } from "../vault-filters-tour/vault-filters-tour.component";
 import { VAULT_ROW_ICON, VaultRowIcon } from "../vault-row-slots/vault-row-icon.token";
 import { VaultRowSubtitleComponent } from "../vault-row-slots/vault-row-subtitle.component";
+import { VaultTypeChipsComponent } from "../vault-type-chips/vault-type-chips.component";
 
 /** Collects every value in a {@link FilterOptionNode} subtree, depth-first. */
 function subtreeValues(nodes: readonly FilterOptionNode<string>[]): string[] {
@@ -160,6 +161,7 @@ function contributedFilter(filter: VaultItemFilter | null): VaultItemFilter | nu
     BitRowGroupComponent,
     BitTableToolbarComponent,
     VaultFiltersTourComponent,
+    VaultTypeChipsComponent,
     ScrollCollapseSourceDirective,
     CollapseOnScrollDirective,
     FilterMenuModule,

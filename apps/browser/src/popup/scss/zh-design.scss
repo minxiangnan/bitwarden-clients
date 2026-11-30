@@ -696,6 +696,60 @@ bit-bottom-navigation button {
   font-weight: 400;
 }
 
+/* Vault type chips sit under the search field. 26px, one scrolling row. */
+[data-zh-type-bar] {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+[data-zh-type-bar]::-webkit-scrollbar {
+  display: none;
+}
+
+[data-zh-type-chip] {
+  position: relative;
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--zh-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--zh-ink);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+[data-zh-type-chip]::before {
+  content: "";
+  position: absolute;
+  inset: -5px 0;
+}
+
+[data-zh-type-chip][data-active] {
+  border-color: var(--zh-primary);
+  background: var(--zh-primary);
+  color: var(--zh-on-primary);
+}
+
+[data-zh-type-chip] [data-zh-type-count] {
+  color: inherit;
+  font-size: 11px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
 [data-zh-group-name] {
   color: var(--zh-ink);
   font-size: 12px;

@@ -16,6 +16,7 @@ import { runInsideAngular } from "../../../../../platform/browser/run-inside-ang
 import { VaultPopupListFiltersService } from "../../../services/vault-popup-list-filters.service";
 import { VaultListFiltersComponent } from "../vault-list-filters/vault-list-filters.component";
 import { VaultSearchComponent } from "../vault-search/vault-search.component";
+import { VaultTypeChipsComponent } from "../vault-type-chips/vault-type-chips.component";
 
 // FIXME(https://bitwarden.atlassian.net/browse/CL-764): Migrate to OnPush
 // eslint-disable-next-line @angular-eslint/prefer-on-push-component-change-detection
@@ -25,6 +26,7 @@ import { VaultSearchComponent } from "../vault-search/vault-search.component";
   imports: [
     VaultSearchComponent,
     VaultListFiltersComponent,
+    VaultTypeChipsComponent,
     DisclosureComponent,
     IconButtonModule,
     DisclosureTriggerForDirective,
