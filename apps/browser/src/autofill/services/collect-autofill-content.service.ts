@@ -104,10 +104,19 @@ export class CollectAutofillContentService implements CollectAutofillContentServ
   private mutationBurstCount = 0;
   private readonly mutationCooldownMs = 500;
   /**
-   * While set, the page has no login-like field yet, so the observer only watches
-   * for one to appear and does not rescan or walk shadow roots.
+   * While set, the page has no login-like field yet. The observer watches for one
+   * to appear, including a `type` or placeholder change, and a few delayed checks
+   * catch a shadow root that attaches without a light-DOM mutation.
    */
   private deferFullMonitoring = false;
+  private deferredLoginRechecks: ReturnType<typeof setTimeout>[] = [];
+  private static readonly deferredAttributeFilter = [
+    "type",
+    "placeholder",
+    "name",
+    "id",
+    "aria-label",
+  ];
   private suppressRescansForTyping = false;
   private rescanPendingDuringTyping = false;
   private typingQuietTimer: ReturnType<typeof setTimeout> | null = null;
@@ -258,9 +267,12 @@ export class CollectAutofillContentService implements CollectAutofillContentServ
       this.deferFullMonitoring = true;
       this.domQueryService.suspendShadowProbe();
       this.mutationObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: CollectAutofillContentService.deferredAttributeFilter,
         childList: true,
         subtree: true,
       });
+      this.scheduleDeferredLoginRechecks();
       return;
     }
     this.beginFullMonitoring();
@@ -279,6 +291,9 @@ export class CollectAutofillContentService implements CollectAutofillContentServ
       return true;
     }
     if (this.isFormlessSingleTextStep(root)) {
+      return true;
+    }
+    if (this.rootHasPasswordHint(root)) {
       return true;
     }
     const elements = root.querySelectorAll("*");
@@ -334,6 +349,7 @@ export class CollectAutofillContentService implements CollectAutofillContentServ
     this.suppressRescansForTyping = false;
     this.rescanPendingDuringTyping = false;
     this.deferFullMonitoring = false;
+    this.clearDeferredLoginRechecks();
     this.clearFieldCache();
     // Shadow-host tracking is monitoring-scoped; clear it so restart drops stale deadlines.
     this.shadowTracker.reset();
@@ -1693,12 +1709,8 @@ export class CollectAutofillContentService implements CollectAutofillContentServ
     }
 
     if (this.deferFullMonitoring) {
-      const loginFieldAdded = mutations.some(
-        (mutation) =>
-          this.nodeListContainsSelector(
-            mutation.addedNodes,
-            CollectAutofillContentService.loginLikeFieldSelector,
-          ) || this.documentHasLoginLikeField(),
+      const loginFieldAdded = mutations.some((mutation) =>
+        this.deferredMutationShowsLogin(mutation),
       );
       if (loginFieldAdded) {
         this.upgradeToFullMonitoring();
@@ -1988,8 +2000,116 @@ export class CollectAutofillContentService implements CollectAutofillContentServ
    * @private
    */
   private upgradeToFullMonitoring(): void {
+    this.clearDeferredLoginRechecks();
     this.mutationObserver.disconnect();
     this.beginFullMonitoring();
+    // The load-time collection already ran, often before this SPA painted the
+    // form. Ask for another pass now and once layout has had a chance to give
+    // the fields a size, so the inline menu is actually attached.
+    this.requestLoginFieldCollection();
+  }
+
+  private scheduleDeferredLoginRechecks(): void {
+    this.clearDeferredLoginRechecks();
+    for (const delay of [1000, 3000, 8000]) {
+      this.deferredLoginRechecks.push(
+        globalThis.setTimeout(() => {
+          if (!this.isMonitoring || !this.deferFullMonitoring) {
+            return;
+          }
+          if (this.documentHasLoginLikeField()) {
+            this.upgradeToFullMonitoring();
+          }
+        }, delay),
+      );
+    }
+  }
+
+  private clearDeferredLoginRechecks(): void {
+    for (const timer of this.deferredLoginRechecks) {
+      globalThis.clearTimeout(timer);
+    }
+    this.deferredLoginRechecks = [];
+  }
+
+  private requestLoginFieldCollection(): void {
+    this.requirePageDetailsUpdate();
+    const send = () => {
+      if (!this.isMonitoring) {
+        return;
+      }
+      const runtime = globalThis.chrome?.runtime;
+      if (typeof runtime?.sendMessage !== "function") {
+        return;
+      }
+      void sendExtensionMessage("bgCollectPageDetails", { sender: "lateLoginFields" }).catch(
+        (): void => undefined,
+      );
+    };
+    send();
+    this.deferredLoginRechecks.push(globalThis.setTimeout(send, 1000));
+  }
+
+  private deferredMutationShowsLogin(mutation: MutationRecord): boolean {
+    if (mutation.type === "attributes" && mutation.target instanceof HTMLInputElement) {
+      return (
+        mutation.target.matches(CollectAutofillContentService.loginLikeFieldSelector) ||
+        this.inputHasPasswordHint(mutation.target)
+      );
+    }
+    return (
+      this.nodeListContainsSelector(
+        mutation.addedNodes,
+        CollectAutofillContentService.loginLikeFieldSelector,
+      ) ||
+      this.nodeListHasPasswordHint(mutation.addedNodes) ||
+      this.documentHasLoginLikeField()
+    );
+  }
+
+  private rootHasPasswordHint(root: ParentNode): boolean {
+    for (const input of root.querySelectorAll("input")) {
+      if (this.inputHasPasswordHint(input)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private nodeListHasPasswordHint(nodes: NodeList | undefined): boolean {
+    if (!nodes) {
+      return false;
+    }
+    for (const node of nodes) {
+      if (!nodeIsElement(node)) {
+        continue;
+      }
+      if (this.inputHasPasswordHint(node)) {
+        return true;
+      }
+      for (const input of node.querySelectorAll("input")) {
+        if (this.inputHasPasswordHint(input)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  private inputHasPasswordHint(input: Element): boolean {
+    if (!(input instanceof HTMLInputElement)) {
+      return false;
+    }
+    const hint = [
+      input.name,
+      input.id,
+      input.placeholder,
+      input.getAttribute("aria-label") ?? "",
+    ].join(" ");
+    const cleaned = hint.toLowerCase().replace(/[\s_-]/g, "");
+    return AutoFillConstants.PasswordFieldNameTokens.some((token) =>
+      cleaned.includes(token.toLowerCase()),
+    );
   }
 
   private updateAutofillElementsAfterMutation() {

@@ -305,8 +305,26 @@ function isVisibleLoginTextField(field: AutofillField): boolean {
   return true;
 }
 
+function fieldHintMatchesPasswordToken(field: AutofillField): boolean {
+  const hint = [
+    field.htmlID,
+    field.htmlName,
+    field.placeholder,
+    field["label-aria"],
+    field["label-tag"],
+  ]
+    .filter((value): value is string => typeof value === "string" && value.length > 0)
+    .join("");
+  const cleaned = hint.toLowerCase().replace(/[\s_-]/g, "");
+  return AutoFillConstants.PasswordFieldNameTokens.some((token) =>
+    cleaned.includes(token.toLowerCase()),
+  );
+}
+
 function isVisibleLoginPasswordField(field: AutofillField): boolean {
-  if (field.viewable !== true || field.type !== "password") {
+  const passwordTyped = field.type === "password";
+  const passwordLikeText = field.type === "text" && fieldHintMatchesPasswordToken(field);
+  if (field.viewable !== true || (!passwordTyped && !passwordLikeText)) {
     return false;
   }
   if (field.autoCompleteType === "new-password") {
@@ -355,6 +373,32 @@ export function isNearestVisibleTextFieldBeforePassword(
     }
   }
   return true;
+}
+
+const ACCOUNT_ID_HINT = /账号|帐号|账户|租户|account\s*id|root\s*account/iu;
+
+/**
+ * True for an account-id box that sits before the password on a sub-user login
+ * (主账号, 租户名). It is not the fill target when a closer username exists, but
+ * it still gets the inline icon. A search box does not match this hint.
+ */
+export function isAccountIdFieldBeforePassword(
+  field: AutofillField,
+  pageDetails: AutofillPageDetails,
+): boolean {
+  if (!isVisibleLoginTextField(field)) {
+    return false;
+  }
+  const hint = [field.htmlID, field.htmlName, field.placeholder].filter(Boolean).join(" ");
+  if (!ACCOUNT_ID_HINT.test(hint)) {
+    return false;
+  }
+  const ordered = fieldsInDocumentOrder(pageDetails);
+  const fieldPos = ordered.findIndex((entry) => sameField(entry.candidate, field));
+  if (fieldPos < 0) {
+    return false;
+  }
+  return ordered.slice(fieldPos + 1).some((entry) => isVisibleLoginPasswordField(entry.candidate));
 }
 
 /**
