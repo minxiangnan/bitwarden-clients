@@ -1,22 +1,21 @@
 <bit-dialog dialogSize="small" [title]="'setUriMatchRule' | i18n">
   <div bitDialogContent class="tw-flex tw-flex-col tw-gap-3">
-    <p class="tw-m-0 tw-text-xs tw-text-muted">{{ "uriMatchDialogHint" | i18n }}</p>
+    <p data-zh-uri-hint>{{ "uriMatchDialogHint" | i18n: globalName }}</p>
     @for (uri of uris; track $index) {
       <label class="tw-flex tw-flex-col tw-gap-1">
         <span class="tw-truncate tw-text-xs tw-text-main">{{ uri.uri || ("website" | i18n) }}</span>
         <select
-          class="tw-rounded-lg tw-border tw-border-solid tw-border-secondary-300 tw-bg-background tw-px-2 tw-py-1.5 tw-text-sm tw-text-main"
+          data-zh-uri-match
           data-testid="uri-match-select"
           [formControl]="form.controls[$index]"
         >
-          @for (option of choices; track option.labelKey) {
-            <option [value]="option.value == null ? '' : option.value">
-              {{ option.labelKey | i18n }}
-            </option>
+          @for (option of options; track option.value) {
+            <option [value]="option.value">{{ option.label }}</option>
           }
         </select>
       </label>
     }
+    <p data-zh-uri-meaning>{{ "uriMatchMeanings" | i18n }}</p>
   </div>
   <ng-container bitDialogFooter>
     <button type="button" bitButton buttonType="secondary" bitDialogClose>

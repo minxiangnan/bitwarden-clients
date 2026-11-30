@@ -9,9 +9,25 @@ import { LoginView } from "@bitwarden/common/vault/models/view/login.view";
 import { CipherViewLikeUtils } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 import { CipherListView } from "@bitwarden/sdk-internal";
 
-import { applyUriMatches, customUriMatchLabelKey } from "./uri-match";
+import {
+  applyUriMatches,
+  customUriMatchLabelKey,
+  uriMatchOptionLabel,
+  uriMatchStrategyLabelKey,
+  URI_MATCH_CHOICES,
+} from "./uri-match";
 
 describe("uri match rules", () => {
+  it("names the default row with the current global rule", () => {
+    const translate = (key: string, param?: string) => (param ? `${key}:${param}` : key);
+    const fallback = URI_MATCH_CHOICES[0];
+    const host = URI_MATCH_CHOICES.find((choice) => choice.value === UriMatchStrategy.Host)!;
+
+    expect(uriMatchStrategyLabelKey(UriMatchStrategy.Domain)).toBe("baseDomain");
+    expect(uriMatchOptionLabel(fallback, "主机", translate)).toBe("uriMatchFollowsGlobal:主机");
+    expect(uriMatchOptionLabel(host, "主机", translate)).toBe("host");
+  });
+
   it("clears a URI match when the choice is the global default", () => {
     const uris = [{ match: UriMatchStrategy.Exact }, { match: UriMatchStrategy.Never }];
 

@@ -404,9 +404,13 @@ export class ItemMoreOptionsComponent {
       return;
     }
 
+    const globalStrategy = await firstValueFrom(
+      this.domainSettingsService.resolvedDefaultUriMatchStrategy$,
+    );
     const dialog = UriMatchDialogComponent.open(this.dialogService, {
       data: {
         uris: uris.map((uri) => ({ uri: uri.uri ?? "", match: uri.match ?? null })),
+        globalStrategy,
       },
     });
     const result = await firstValueFrom(dialog.closed);

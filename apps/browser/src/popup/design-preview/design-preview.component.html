@@ -2,6 +2,8 @@
   <app-authenticator-list />
 } @else if (screen() === "groups") {
   <app-authenticator-groups />
+} @else if (screen() === "uri-match") {
+  <app-uri-match-preview />
 } @else {
   <popup-page>
     <popup-header slot="header" [pageTitle]="title()"></popup-header>

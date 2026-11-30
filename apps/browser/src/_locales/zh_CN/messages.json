@@ -3138,7 +3138,25 @@
     "message": "多项"
   },
   "uriMatchDialogHint": {
-    "message": "选「默认」则跟随全局。多条网址时逐条保存。"
+    "message": "每条网址可单独设置，并逐条保存。选「默认（跟随全局规则）」时，使用「设置 > 自动填充 > 默认 URI 匹配检测」中的规则，当前为 $NAME$。",
+    "placeholders": {
+      "name": {
+        "content": "$1",
+        "example": "主机"
+      }
+    }
+  },
+  "uriMatchFollowsGlobal": {
+    "message": "默认（跟随全局：$NAME$）",
+    "placeholders": {
+      "name": {
+        "content": "$1",
+        "example": "主机"
+      }
+    }
+  },
+  "uriMatchMeanings": {
+    "message": "基础域名只看主域。主机含子域和端口。开始于要求地址以此开头。精确要求整段相同。正则表达式按表达式。从不则不填充。"
   },
   "exact": {
     "message": "精确"
