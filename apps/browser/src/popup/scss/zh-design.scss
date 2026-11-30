@@ -584,7 +584,7 @@ bit-bottom-navigation button {
 [data-zh-group-row] {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
 
@@ -592,7 +592,7 @@ bit-bottom-navigation button {
   display: flex;
   flex: 1;
   min-width: 0;
-  gap: 8px;
+  gap: 6px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -603,21 +603,32 @@ bit-bottom-navigation button {
 
 [data-zh-group-chip],
 [data-zh-group-edit] {
+  position: relative;
+  box-sizing: border-box;
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
   gap: 4px;
-  min-height: 28px;
-  padding: 4px 10px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0 8px;
   border: 1px solid var(--zh-line);
   border-radius: 999px;
   background: transparent;
   color: var(--zh-ink);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
-  line-height: 1.2;
+  line-height: 16px;
   white-space: nowrap;
   cursor: pointer;
+}
+
+/* The pill is 24px. The hit target stays large enough to tap. */
+[data-zh-group-chip]::before,
+[data-zh-group-edit]::before {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
 }
 
 [data-zh-group-chip][data-empty]:not([data-active]) {
@@ -638,9 +649,15 @@ bit-bottom-navigation button {
 [data-zh-group-chip] [data-zh-group-name],
 [data-zh-group-chip] [data-zh-group-count] {
   color: inherit;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
+  line-height: 16px;
   letter-spacing: 0;
+}
+
+[data-zh-group-chip] [data-zh-group-count] {
+  font-size: 11px;
+  font-weight: 400;
 }
 
 [data-zh-group-name] {
@@ -689,7 +706,7 @@ bit-bottom-navigation button {
   overflow: hidden;
 }
 
-[data-zh-group-row] {
+[data-zh-group-manage] [data-zh-group-row] {
   display: flex;
   align-items: center;
   gap: 8px;
