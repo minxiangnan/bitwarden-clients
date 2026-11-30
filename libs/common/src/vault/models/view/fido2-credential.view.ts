@@ -5,6 +5,8 @@ import {
   Fido2CredentialFullView,
 } from "@bitwarden/sdk-internal";
 
+import { isoDateOrEpoch } from "../../utils/sdk-date";
+
 import { ItemView } from "./item.view";
 
 export class Fido2CredentialView extends ItemView {
@@ -102,11 +104,11 @@ export class Fido2CredentialView extends ItemView {
       rpId: this.rpId,
       userHandle: this.userHandle,
       userName: this.userName,
-      counter: this.counter.toString(),
+      counter: this.counter == null ? "0" : String(this.counter),
       rpName: this.rpName,
       userDisplayName: this.userDisplayName,
       discoverable: this.discoverable ? "true" : "false",
-      creationDate: this.creationDate?.toISOString(),
+      creationDate: isoDateOrEpoch(this.creationDate),
     };
   }
 }

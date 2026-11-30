@@ -5,6 +5,7 @@ import { EncString } from "@bitwarden/legacy-crypto";
 import { PasswordHistory } from "@bitwarden/sdk-internal";
 
 import Domain from "../../../platform/models/domain/domain-base";
+import { isoDateOrEpoch } from "../../utils/sdk-date";
 import { PasswordHistoryData } from "../data/password-history.data";
 
 export class Password extends Domain {
@@ -23,7 +24,7 @@ export class Password extends Domain {
 
   toPasswordHistoryData(): PasswordHistoryData {
     const ph = new PasswordHistoryData();
-    ph.lastUsedDate = this.lastUsedDate.toISOString();
+    ph.lastUsedDate = isoDateOrEpoch(this.lastUsedDate);
     this.buildDataModel(this, ph, {
       password: null,
     });
@@ -50,7 +51,7 @@ export class Password extends Domain {
   toSdkPasswordHistory(): PasswordHistory {
     return {
       password: this.password.toSdk(),
-      lastUsedDate: this.lastUsedDate.toISOString(),
+      lastUsedDate: isoDateOrEpoch(this.lastUsedDate),
     };
   }
 

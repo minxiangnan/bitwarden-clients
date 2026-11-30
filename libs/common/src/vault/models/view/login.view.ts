@@ -5,6 +5,7 @@ import { Utils } from "../../../platform/misc/utils";
 import { DeepJsonify } from "../../../types/deep-jsonify";
 import { LoginLinkedId as LinkedId } from "../../enums";
 import { linkedFieldOption } from "../../linked-field-option.decorator";
+import { isoDateOrUndefined } from "../../utils/sdk-date";
 import { Login } from "../domain/login";
 
 import { Fido2CredentialView } from "./fido2-credential.view";
@@ -145,7 +146,7 @@ export class LoginView extends ItemView {
     return {
       username: this.username || undefined,
       password: this.password || undefined,
-      passwordRevisionDate: this.passwordRevisionDate?.toISOString(),
+      passwordRevisionDate: isoDateOrUndefined(this.passwordRevisionDate),
       totp: this.hasTotp ? this.totp : undefined,
       autofillOnPageLoad: this.autofillOnPageLoad ?? undefined,
       httpAuthenticationEnabled: this.httpAuthenticationEnabled ?? undefined,

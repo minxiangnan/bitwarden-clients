@@ -13,6 +13,7 @@ import {
 } from "../../enums/cipher-reprompt-type";
 import { CipherType } from "../../enums/cipher-type";
 import { conditionalEncString, encStringFrom } from "../../utils/domain-utils";
+import { isoDateOrNow, isoDateOrUndefined } from "../../utils/sdk-date";
 import { CipherPermissionsApi } from "../api/cipher-permissions.api";
 import { CipherData } from "../data/cipher.data";
 import { LocalData, fromSdkLocalData, toSdkLocalData } from "../data/local.data";
@@ -191,11 +192,11 @@ export class Cipher extends Domain {
     c.viewPassword = this.viewPassword;
     c.organizationUseTotp = this.organizationUseTotp;
     c.favorite = this.favorite;
-    c.revisionDate = this.revisionDate.toISOString();
+    c.revisionDate = isoDateOrNow(this.revisionDate);
     c.type = this.type;
     c.collectionIds = this.collectionIds;
-    c.creationDate = this.creationDate.toISOString();
-    c.deletedDate = this.deletedDate != null ? this.deletedDate.toISOString() : undefined;
+    c.creationDate = isoDateOrNow(this.creationDate);
+    c.deletedDate = isoDateOrUndefined(this.deletedDate);
     c.reprompt = this.reprompt;
 
     if (this.key != null && this.key.encryptedString != null) {
@@ -210,7 +211,7 @@ export class Cipher extends Domain {
       c.permissions = this.permissions;
     }
 
-    c.archivedDate = this.archivedDate != null ? this.archivedDate.toISOString() : undefined;
+    c.archivedDate = isoDateOrUndefined(this.archivedDate);
     c.partialData = this.partialData;
 
     this.buildDataModel(this, c, {
@@ -395,10 +396,10 @@ export class Cipher extends Domain {
       attachments: this.attachments?.map((a) => a.toSdkAttachment()),
       fields: this.fields?.map((f) => f.toSdkField()),
       passwordHistory: this.passwordHistory?.map((ph) => ph.toSdkPasswordHistory()),
-      revisionDate: this.revisionDate.toISOString(),
-      creationDate: this.creationDate.toISOString(),
-      deletedDate: this.deletedDate?.toISOString(),
-      archivedDate: this.archivedDate?.toISOString(),
+      revisionDate: isoDateOrNow(this.revisionDate),
+      creationDate: isoDateOrNow(this.creationDate),
+      deletedDate: isoDateOrUndefined(this.deletedDate),
+      archivedDate: isoDateOrUndefined(this.archivedDate),
       reprompt: normalizeCipherRepromptTypeForSdk(this.reprompt),
       // Initialize all cipher-type-specific properties as undefined
       login: undefined,

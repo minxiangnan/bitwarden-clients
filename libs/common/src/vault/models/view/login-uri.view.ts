@@ -3,7 +3,11 @@ import { Jsonify } from "type-fest";
 import { LoginUriView as SdkLoginUriView } from "@bitwarden/sdk-internal";
 
 import { punycodeToUnicode } from "../../../autofill/utils/punycode";
-import { UriMatchStrategy, UriMatchStrategySetting } from "../../../models/domain/domain-service";
+import {
+  normalizeUriMatchStrategyForSdk,
+  UriMatchStrategy,
+  UriMatchStrategySetting,
+} from "../../../models/domain/domain-service";
 import { View } from "../../../models/view/view";
 import { SafeUrls, UrlType } from "../../../platform/misc/safe-urls";
 import { Utils } from "../../../platform/misc/utils";
@@ -135,7 +139,7 @@ export class LoginUriView implements View {
   toSdkLoginUriView(): SdkLoginUriView {
     return {
       uri: this.uri ?? undefined,
-      match: this.match ?? undefined,
+      match: normalizeUriMatchStrategyForSdk(this.match),
       uriChecksum: undefined, // SDK handles uri checksum generation internally
     };
   }

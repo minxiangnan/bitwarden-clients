@@ -6,6 +6,7 @@ import { Login as SdkLogin } from "@bitwarden/sdk-internal";
 
 import Domain from "../../../platform/models/domain/domain-base";
 import { conditionalEncString, encStringFrom } from "../../utils/domain-utils";
+import { isoDateOrUndefined } from "../../utils/sdk-date";
 import { LoginData } from "../data/login.data";
 
 import { Fido2Credential } from "./fido2-credential";
@@ -46,8 +47,9 @@ export class Login extends Domain {
 
   toLoginData(): LoginData {
     const l = new LoginData();
-    if (this.passwordRevisionDate != null) {
-      l.passwordRevisionDate = this.passwordRevisionDate.toISOString();
+    const passwordRevisionDate = isoDateOrUndefined(this.passwordRevisionDate);
+    if (passwordRevisionDate != null) {
+      l.passwordRevisionDate = passwordRevisionDate;
     }
     if (this.autofillOnPageLoad != null) {
       l.autofillOnPageLoad = this.autofillOnPageLoad;
@@ -106,7 +108,7 @@ export class Login extends Domain {
       uris: this.uris?.map((u) => u.toSdkLoginUri()),
       username: this.username?.toSdk(),
       password: this.password?.toSdk(),
-      passwordRevisionDate: this.passwordRevisionDate?.toISOString(),
+      passwordRevisionDate: isoDateOrUndefined(this.passwordRevisionDate),
       totp: this.totp?.toSdk(),
       autofillOnPageLoad: this.autofillOnPageLoad ?? undefined,
       httpAuthenticationEnabled: this.httpAuthenticationEnabled ?? undefined,

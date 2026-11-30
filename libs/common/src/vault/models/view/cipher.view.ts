@@ -13,8 +13,9 @@ import { asUuid, uuidAsString } from "../../../platform/abstractions/sdk/sdk.ser
 import { InitializerMetadata } from "../../../platform/interfaces/initializer-metadata.interface";
 import { InitializerKey } from "../../../platform/services/cryptography/initializer-key";
 import { DeepJsonify } from "../../../types/deep-jsonify";
-import { CipherType, LinkedIdType } from "../../enums";
+import { CipherType, LinkedIdType, SecureNoteType } from "../../enums";
 import { CipherRepromptType } from "../../enums/cipher-reprompt-type";
+import { isoDateOrNow, isoDateOrUndefined } from "../../utils/sdk-date";
 import { CipherPermissionsApi } from "../api/cipher-permissions.api";
 import { LocalData, toSdkLocalData, fromSdkLocalData } from "../data/local.data";
 import { Cipher } from "../domain/cipher";
@@ -396,12 +397,12 @@ export class CipherView implements View, InitializerMetadata {
       collectionIds: this.collectionIds ? this.collectionIds.map((i) => asUuid(i)) : [],
       folderId: this.folderId ? asUuid(this.folderId) : undefined,
       name: this.name ?? "",
-      notes: this.notes,
+      notes: typeof this.notes === "string" ? this.notes : undefined,
       favorite: this.favorite ?? false,
       reprompt: this.reprompt ?? CipherRepromptType.None,
       fields: this.fields?.map((f) => f.toSdkFieldView()),
       type: this.getSdkCipherViewType(),
-      archivedDate: this.archivedDate?.toISOString(),
+      archivedDate: isoDateOrUndefined(this.archivedDate),
     };
 
     return sdkCipherCreateRequest;
@@ -418,13 +419,13 @@ export class CipherView implements View, InitializerMetadata {
       organizationId: this.organizationId ? asUuid(this.organizationId) : undefined,
       folderId: this.folderId ? asUuid(this.folderId) : undefined,
       name: this.name ?? "",
-      notes: this.notes,
+      notes: typeof this.notes === "string" ? this.notes : undefined,
       favorite: this.favorite ?? false,
       reprompt: this.reprompt ?? CipherRepromptType.None,
       fields: this.fields?.map((f) => f.toSdkFieldView()),
       type: this.getSdkCipherViewType(),
-      revisionDate: this.revisionDate?.toISOString(),
-      archivedDate: this.archivedDate?.toISOString(),
+      revisionDate: isoDateOrNow(this.revisionDate),
+      archivedDate: isoDateOrUndefined(this.archivedDate),
       attachments: this.attachments?.map((a) => a.toSdkAttachmentView()),
       key: this.key?.toSdk(),
     };
@@ -465,7 +466,11 @@ export class CipherView implements View, InitializerMetadata {
         viewType = { login: this.login?.toSdkLoginView() };
         break;
       case CipherType.SecureNote:
-        viewType = { secureNote: this.secureNote?.toSdkSecureNoteView() };
+        viewType = {
+          secureNote: this.secureNote?.toSdkSecureNoteView() ?? {
+            type: SecureNoteType.Generic,
+          },
+        };
         break;
       case CipherType.SshKey:
         viewType = { sshKey: this.sshKey?.toSdkSshKeyView() };
@@ -502,7 +507,7 @@ export class CipherView implements View, InitializerMetadata {
       name: this.name ?? "",
       // Empty notes are converted to undefined to prevent the SDK from encrypting
       // them as a non-null value, which would incorrectly populate copyableFields.
-      notes: this.notes || undefined,
+      notes: typeof this.notes === "string" && this.notes.length > 0 ? this.notes : undefined,
       type: this.type ?? CipherType.Login,
       favorite: this.favorite ?? false,
       organizationUseTotp: this.organizationUseTotp ?? false,
@@ -515,10 +520,10 @@ export class CipherView implements View, InitializerMetadata {
       passwordHistory: this.passwordHistory?.map((ph) => ph.toSdkPasswordHistoryView()),
       collectionIds: this.collectionIds?.map((i) => asUuid(i)) ?? [],
       // Revision and creation dates are non-nullable in SDKCipherView
-      revisionDate: (this.revisionDate ?? new Date()).toISOString(),
-      creationDate: (this.creationDate ?? new Date()).toISOString(),
-      deletedDate: this.deletedDate?.toISOString(),
-      archivedDate: this.archivedDate?.toISOString(),
+      revisionDate: isoDateOrNow(this.revisionDate),
+      creationDate: isoDateOrNow(this.creationDate),
+      deletedDate: isoDateOrUndefined(this.deletedDate),
+      archivedDate: isoDateOrUndefined(this.archivedDate),
       reprompt: this.reprompt ?? CipherRepromptType.None,
       key: this.key?.toSdk(),
       // Lets the SDK refuse to encrypt a gated view

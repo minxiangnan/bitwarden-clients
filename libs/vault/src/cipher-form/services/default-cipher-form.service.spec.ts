@@ -1,6 +1,6 @@
 import { TestBed } from "@angular/core/testing";
 import { mock } from "jest-mock-extended";
-import { of } from "rxjs";
+import { of, throwError } from "rxjs";
 
 import { Account, AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { CipherId, UserId } from "@bitwarden/common/types/guid";
@@ -51,6 +51,24 @@ describe("DefaultCipherFormService", () => {
   });
 
   describe("markAssociatedTaskAsComplete", () => {
+    it("returns the saved cipher when the at-risk task list cannot be loaded", async () => {
+      pendingTasks$.mockReturnValueOnce(throwError(() => new Error("[404 Not Found] tasks")));
+      const saved = new CipherView();
+      saved.id = "cipher-1";
+      cipherServiceMock.updateWithServer.mockResolvedValue(saved);
+
+      const cardCipher = new CipherView();
+      cardCipher.type = CipherType.Card;
+      cardCipher.id = "cipher-1";
+
+      await expect(
+        service.saveCipher(cardCipher, {
+          originalCipher: new Cipher(),
+          admin: false,
+        } as CipherFormConfig),
+      ).resolves.toBe(saved);
+    });
+
     it("does not call markAsComplete when the cipher is not a login", async () => {
       pendingTasks$.mockReturnValueOnce(
         of([

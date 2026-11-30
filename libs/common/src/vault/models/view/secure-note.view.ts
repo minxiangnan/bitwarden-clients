@@ -39,9 +39,13 @@ export class SecureNoteView extends ItemView implements SdkSecureNoteView {
 
   /**
    * Converts the SecureNoteView to an SDK SecureNoteView.
-   * The view implements the SdkView so we can safely return `this`
+   *
+   * A plain object: the view class also carries a subtitle getter and linked-field map, which
+   * the SDK serializer must not receive. A missing type is the generic note.
    */
   toSdkSecureNoteView(): SdkSecureNoteView {
-    return this;
+    return {
+      type: this.type ?? 0,
+    };
   }
 }
