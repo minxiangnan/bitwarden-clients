@@ -20,7 +20,7 @@ import {
 import { DomainSettingsService } from "@bitwarden/common/autofill/services/domain-settings.service";
 import { UserNotificationSettingsServiceAbstraction } from "@bitwarden/common/autofill/services/user-notification-settings.service";
 import { ProductTierType } from "@bitwarden/common/billing/enums/product-tier-type.enum";
-import { NeverDomains, UriMatchStrategy } from "@bitwarden/common/models/domain/domain-service";
+import { NeverDomains } from "@bitwarden/common/models/domain/domain-service";
 import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
 import { ServerConfig } from "@bitwarden/common/platform/abstractions/config/server-config";
 import { EnvironmentService } from "@bitwarden/common/platform/abstractions/environment.service";
@@ -66,6 +66,7 @@ import {
 import { CollectionView } from "../content/components/common-types";
 import { NotificationType } from "../enums/notification-type.enum";
 import { Fido2Background } from "../fido2/background/abstractions/fido2.background";
+import { decideLoginPrompt, passwordToStore } from "../utils/login-prompt";
 import { AutofillService } from "../services/abstractions/autofill.service";
 import {
   CipherUse,
@@ -92,30 +93,6 @@ import {
   NotificationTypeData,
 } from "./abstractions/overlay-notifications.background";
 import { OverlayBackgroundExtensionMessage } from "./abstractions/overlay.background";
-
-const inputScenarios = {
-  usernamePasswordNewPassword: "usernamePasswordNewPassword",
-  usernameNewPassword: "usernameNewPassword",
-  usernamePassword: "usernamePassword",
-  username: "username",
-  passwordNewPassword: "passwordNewPassword",
-  newPassword: "newPassword",
-  password: "password",
-} as const;
-
-type InputScenarioKey = keyof typeof inputScenarios;
-type InputScenario = (typeof inputScenarios)[InputScenarioKey];
-
-type CiphersByInputMatchCategory = {
-  allFieldMatches: CipherView["id"][];
-  newPasswordOnlyMatches: CipherView["id"][];
-  noFieldMatches: CipherView["id"][];
-  passwordNewPasswordMatches: CipherView["id"][];
-  passwordOnlyMatches: CipherView["id"][];
-  usernameNewPasswordMatches: CipherView["id"][];
-  usernameOnlyMatches: CipherView["id"][];
-  usernamePasswordMatches: CipherView["id"][];
-};
 
 /** The form values a save of this queue message would write to a cipher. */
 function saveCandidateFor(
@@ -743,13 +720,10 @@ export default class NotificationBackground {
       return false;
     }
 
-    const normalizedUsername: string = usernameFieldValue ? usernameFieldValue.toLowerCase() : "";
     const currentPasswordFieldHasValue =
       typeof currentPasswordFieldValue === "string" && currentPasswordFieldValue.length > 0;
     const newPasswordFieldHasValue =
       typeof newPasswordFieldValue === "string" && newPasswordFieldValue.length > 0;
-    const usernameFieldHasValue =
-      typeof usernameFieldValue === "string" && usernameFieldValue.length > 0;
 
     // If the current and new password inputs both have values and those values
     // match, return early, since no change was made
@@ -768,165 +742,65 @@ export default class NotificationBackground {
      * if an update has been made.
      */
     if (authStatus === AuthenticationStatus.Locked) {
-      // A changed-password field still queues the update prompt. A normal login
-      // (current password, no new-password field) used to be dropped while locked,
-      // so the bar never appeared after unlock.
-      if (newPasswordFieldHasValue) {
-        await this.pushChangePasswordToQueue(null, loginDomain, newPasswordFieldValue, tab, true);
-        return true;
+      // Queue the password we would write and decide save versus update after
+      // unlock. A change-password prompt used to be queued without the username,
+      // so unlocking could not tell which account it belonged to.
+      const lockedPassword = passwordToStore(currentPasswordFieldValue, newPasswordFieldValue);
+      if (!lockedPassword) {
+        return false;
       }
-      if (currentPasswordFieldHasValue && newLoginNotificationIsEnabled) {
-        await this.pushAddLoginToQueue(
-          loginDomain,
-          {
-            username: usernameFieldValue,
-            url: data.uri,
-            password: currentPasswordFieldValue,
-          },
-          tab,
-          true,
-        );
-        return true;
-      }
-      return false;
+      await this.pushAddLoginToQueue(
+        loginDomain,
+        {
+          username: usernameFieldValue,
+          url: data.uri,
+          password: lockedPassword,
+        },
+        tab,
+        true,
+      );
+      return true;
     }
 
     const ciphersForURL: CipherView[] = await this.fillCipherPolicy.ciphersForUrl(
       data.uri,
       activeUserId,
       CipherUse.SavePrompt,
-      // Login save/update follows the host, even if the user changed the autofill default.
-      { defaultMatch: UriMatchStrategy.Host },
     );
 
-    // A login is a current password, not a "new password" field. Signup and
-    // change-password forms keep the older matching below.
-    if (currentPasswordFieldHasValue && !newPasswordFieldHasValue) {
-      return await this.offerLoginPrompt({
-        ciphersForURL,
-        username: usernameFieldValue ?? "",
-        password: currentPasswordFieldValue,
-        loginDomain,
-        tab,
-        data,
-        newLoginNotificationIsEnabled,
-        changePasswordNotificationIsEnabled,
-      });
+    const decision = decideLoginPrompt({
+      ciphers: ciphersForURL,
+      username: usernameFieldValue,
+      password: currentPasswordFieldValue,
+      newPassword: newPasswordFieldValue,
+    });
+    if (decision.action === "none") {
+      return false;
     }
-
-    // Reducer structured to avoid subsequent array iterations
-    const ciphersByInputMatchCategory = ciphersForURL.reduce<CiphersByInputMatchCategory>(
-      (acc, { id, login }) => {
-        const usernameInputMatchesCipher =
-          usernameFieldHasValue && login.username?.toLowerCase() === normalizedUsername;
-        const passwordInputMatchesCipher =
-          currentPasswordFieldHasValue && login.password === currentPasswordFieldValue;
-        const newPasswordInputMatchesCipher =
-          newPasswordFieldHasValue && login.password === newPasswordFieldValue;
-
-        if (
-          !newPasswordInputMatchesCipher &&
-          !usernameInputMatchesCipher &&
-          !passwordInputMatchesCipher
-        ) {
-          return { ...acc, noFieldMatches: [...acc.noFieldMatches, id] };
-        } else if (
-          newPasswordInputMatchesCipher &&
-          usernameInputMatchesCipher &&
-          passwordInputMatchesCipher
-        ) {
-          // Note: this case should be unreachable due to the early exit comparing
-          // the password input values against each other, but leaving this bit here
-          // as a defense against future changes to the pre-match checks.
-          return { ...acc, allFieldMatches: [...acc.allFieldMatches, id] };
-        } else if (
-          newPasswordInputMatchesCipher &&
-          !usernameInputMatchesCipher &&
-          !passwordInputMatchesCipher
-        ) {
-          return { ...acc, newPasswordOnlyMatches: [...acc.newPasswordOnlyMatches, id] };
-        } else if (
-          passwordInputMatchesCipher &&
-          !usernameInputMatchesCipher &&
-          !newPasswordInputMatchesCipher
-        ) {
-          return { ...acc, passwordOnlyMatches: [...acc.passwordOnlyMatches, id] };
-        } else if (
-          passwordInputMatchesCipher &&
-          newPasswordInputMatchesCipher &&
-          !usernameInputMatchesCipher
-        ) {
-          // Note: this case should be unreachable due to the early exit comparing
-          // the password input values against each other, but leaving this bit here
-          // as a defense against future changes to the pre-match checks.
-          return { ...acc, passwordNewPasswordMatches: [...acc.passwordNewPasswordMatches, id] };
-        } else if (
-          usernameInputMatchesCipher &&
-          !passwordInputMatchesCipher &&
-          !newPasswordInputMatchesCipher
-        ) {
-          return { ...acc, usernameOnlyMatches: [...acc.usernameOnlyMatches, id] };
-        } else if (
-          usernameInputMatchesCipher &&
-          passwordInputMatchesCipher &&
-          !newPasswordInputMatchesCipher
-        ) {
-          return { ...acc, usernamePasswordMatches: [...acc.usernamePasswordMatches, id] };
-        } else if (
-          usernameInputMatchesCipher &&
-          newPasswordInputMatchesCipher &&
-          !passwordInputMatchesCipher
-        ) {
-          return { ...acc, usernameNewPasswordMatches: [...acc.usernameNewPasswordMatches, id] };
-        }
-
-        return acc;
-      },
-      {
-        allFieldMatches: [],
-        newPasswordOnlyMatches: [],
-        noFieldMatches: [],
-        passwordNewPasswordMatches: [],
-        passwordOnlyMatches: [],
-        usernameNewPasswordMatches: [],
-        usernameOnlyMatches: [],
-        usernamePasswordMatches: [],
-      } as CiphersByInputMatchCategory,
-    );
-
-    // Handle different field fill combinations and determine the input scenario
-    const inputScenariosByKey = {
-      upn: inputScenarios.usernamePasswordNewPassword,
-      un: inputScenarios.usernameNewPassword,
-      up: inputScenarios.usernamePassword,
-      u: inputScenarios.username,
-      pn: inputScenarios.passwordNewPassword,
-      n: inputScenarios.newPassword,
-      p: inputScenarios.password,
-    } as const;
-
-    type InputScenarioKeys = keyof typeof inputScenariosByKey;
-
-    const key = ((usernameFieldHasValue ? "u" : "") +
-      (currentPasswordFieldHasValue ? "p" : "") +
-      (newPasswordFieldHasValue ? "n" : "")) as InputScenarioKeys;
-
-    const inputScenario = key in inputScenariosByKey ? inputScenariosByKey[key] : null;
-
-    if (inputScenario) {
-      return await this.handleInputMatchScenario({
-        ciphersByInputMatchCategory,
-        ciphersForURL,
+    if (decision.action === "save") {
+      if (!newLoginNotificationIsEnabled) {
+        return false;
+      }
+      if (this.alreadyOfferedLogin(tab, decision.username, decision.password, "save")) {
+        return true;
+      }
+      await this.pushAddLoginToQueue(
         loginDomain,
+        { username: decision.username, url: data.uri, password: decision.password },
         tab,
-        data,
-        inputScenario,
-        changePasswordNotificationIsEnabled,
-        newLoginNotificationIsEnabled,
-      });
+      );
+      this.rememberOfferedLogin(tab, decision.username, decision.password, "save");
+      return true;
     }
-
-    return false;
+    if (!changePasswordNotificationIsEnabled) {
+      return false;
+    }
+    if (this.alreadyOfferedLogin(tab, usernameFieldValue ?? "", decision.password, "update")) {
+      return true;
+    }
+    await this.pushChangePasswordToQueue(decision.cipherIds, loginDomain, decision.password, tab);
+    this.rememberOfferedLogin(tab, usernameFieldValue ?? "", decision.password, "update");
+    return true;
   }
 
   /**
@@ -945,7 +819,10 @@ export default class NotificationBackground {
     password: string,
     kind: "save" | "update",
   ) {
-    return tab.id != null && this.loginPromptKeys.get(tab.id) === this.loginPromptKey(username, password, kind);
+    return (
+      tab.id != null &&
+      this.loginPromptKeys.get(tab.id) === this.loginPromptKey(username, password, kind)
+    );
   }
 
   private rememberOfferedLogin(
@@ -957,350 +834,6 @@ export default class NotificationBackground {
     if (tab.id != null) {
       this.loginPromptKeys.set(tab.id, this.loginPromptKey(username, password, kind));
     }
-  }
-
-  /**
-   * Login decision for one exact host:
-   * unknown username -> save; known username with a different password -> update
-   * those ciphers (the bar lists them so the user can pick); identical -> nothing.
-   * A password with no username updates the single cipher for the host, or lists
-   * every cipher whose password differs.
-   */
-  private async offerLoginPrompt({
-    ciphersForURL,
-    username,
-    password,
-    loginDomain,
-    tab,
-    data,
-    newLoginNotificationIsEnabled,
-    changePasswordNotificationIsEnabled,
-  }: {
-    ciphersForURL: CipherView[];
-    username: string;
-    password: string;
-    loginDomain: string;
-    tab: chrome.tabs.Tab;
-    data: ModifyLoginCipherFormData;
-    newLoginNotificationIsEnabled: boolean;
-    changePasswordNotificationIsEnabled: boolean;
-  }): Promise<boolean> {
-    const normalized = username.trim().toLowerCase();
-    const sameUser = normalized
-      ? ciphersForURL.filter((cipher) => (cipher.login?.username ?? "").toLowerCase() === normalized)
-      : [];
-
-    if (normalized) {
-      if (sameUser.length === 0) {
-        if (!newLoginNotificationIsEnabled) {
-          return false;
-        }
-        if (this.alreadyOfferedLogin(tab, normalized, password, "save")) {
-          return true;
-        }
-        await this.pushAddLoginToQueue(
-          loginDomain,
-          { username, url: data.uri, password },
-          tab,
-        );
-        this.rememberOfferedLogin(tab, normalized, password, "save");
-        return true;
-      }
-      if (sameUser.some((cipher) => cipher.login?.password === password)) {
-        return false;
-      }
-      if (!changePasswordNotificationIsEnabled) {
-        return false;
-      }
-      if (this.alreadyOfferedLogin(tab, normalized, password, "update")) {
-        return true;
-      }
-      await this.pushChangePasswordToQueue(
-        sameUser.map((cipher) => cipher.id),
-        loginDomain,
-        password,
-        tab,
-      );
-      this.rememberOfferedLogin(tab, normalized, password, "update");
-      return true;
-    }
-
-    if (ciphersForURL.length === 0) {
-      if (!newLoginNotificationIsEnabled) {
-        return false;
-      }
-      if (this.alreadyOfferedLogin(tab, "", password, "save")) {
-        return true;
-      }
-      await this.pushAddLoginToQueue(loginDomain, { username: "", url: data.uri, password }, tab);
-      this.rememberOfferedLogin(tab, "", password, "save");
-      return true;
-    }
-
-    // This password is already stored for the host. Without a username there is
-    // nothing new to save and nothing to change.
-    if (ciphersForURL.some((cipher) => cipher.login?.password === password)) {
-      return false;
-    }
-    // One account: update it. Several: the bar lists them and the user picks.
-    if (!changePasswordNotificationIsEnabled) {
-      return false;
-    }
-    if (this.alreadyOfferedLogin(tab, "", password, "update")) {
-      return true;
-    }
-    await this.pushChangePasswordToQueue(
-      ciphersForURL.map((cipher) => cipher.id),
-      loginDomain,
-      password,
-      tab,
-    );
-    this.rememberOfferedLogin(tab, "", password, "update");
-    return true;
-  }
-
-  private async handleInputMatchScenario({
-    inputScenario,
-    ciphersByInputMatchCategory,
-    ciphersForURL,
-    loginDomain,
-    tab,
-    data,
-    changePasswordNotificationIsEnabled,
-    newLoginNotificationIsEnabled,
-  }: {
-    ciphersByInputMatchCategory: CiphersByInputMatchCategory;
-    ciphersForURL: CipherView[];
-    loginDomain: string;
-    tab: chrome.tabs.Tab;
-    data: ModifyLoginCipherFormData;
-    inputScenario: InputScenario;
-    changePasswordNotificationIsEnabled: boolean;
-    newLoginNotificationIsEnabled: boolean;
-  }): Promise<boolean> {
-    const {
-      newPasswordOnlyMatches,
-      noFieldMatches,
-      passwordOnlyMatches,
-      usernameNewPasswordMatches,
-      usernameOnlyMatches,
-      usernamePasswordMatches,
-    } = ciphersByInputMatchCategory;
-    // IMPORTANT! The order of statements matters here; later evaluations
-    // depend on the assumptions of the early exits in preceding logic
-
-    // If no ciphers match any filled input values
-    // (Note, this block may uniquely exit early since this match scenario
-    // involves all ciphers, making it mutually exclusive from any other scenario)
-    if (noFieldMatches.length === ciphersForURL.length) {
-      // trigger a new cipher notification in these input scenarios
-      // Note: username-only is excluded because a username with no password is insufficient
-      // signal to assume a new login is being created. Multistep login forms accumulate
-      // username + password across steps, so the combined data will trigger on form submission.
-      if (
-        (
-          [
-            inputScenarios.usernamePasswordNewPassword,
-            inputScenarios.usernameNewPassword,
-            inputScenarios.usernamePassword,
-            inputScenarios.passwordNewPassword,
-          ] as InputScenario[]
-        ).includes(inputScenario) &&
-        newLoginNotificationIsEnabled
-      ) {
-        const scenarioRequiresUsername = inputScenario !== inputScenarios.passwordNewPassword;
-        if (
-          scenarioRequiresUsername &&
-          (data?.username === null || data?.username === undefined || data.username === "")
-        ) {
-          return false;
-        }
-        await this.pushAddLoginToQueue(
-          loginDomain,
-          {
-            username: data.username,
-            url: data.uri,
-            password: data.newPassword || data.password,
-          },
-          tab,
-        );
-
-        return true;
-      }
-
-      // Trigger an update or new cipher notification for password-only input scenarios
-      if (
-        ([inputScenarios.password, inputScenarios.newPassword] as InputScenario[]).includes(
-          inputScenario,
-        )
-      ) {
-        if (ciphersForURL.length > 0 && changePasswordNotificationIsEnabled) {
-          await this.pushChangePasswordToQueue(
-            ciphersForURL.map((c) => c.id),
-            loginDomain,
-            // @TODO handle empty strings / incomplete data structure
-            data.newPassword || data.password,
-            tab,
-          );
-
-          return true;
-        }
-
-        // No existing ciphers for this URL — offer to save the generated password as a new login.
-        // The cipher may lack a username, but that is easier for the user to fix than losing
-        // a generated password they cannot easily retrieve.
-        if (ciphersForURL.length === 0 && newLoginNotificationIsEnabled) {
-          await this.pushAddLoginToQueue(
-            loginDomain,
-            {
-              username: data.username,
-              url: data.uri,
-              password: data.newPassword || data.password,
-            },
-            tab,
-          );
-
-          return true;
-        }
-      }
-
-      return false;
-    }
-
-    // If ciphers match entered username and new password values
-    if (usernameNewPasswordMatches.length > 0) {
-      // Early exit in these scenarios as they represent "no change"
-      if (
-        (
-          [
-            inputScenarios.usernamePasswordNewPassword,
-            inputScenarios.usernameNewPassword,
-          ] as InputScenario[]
-        ).includes(inputScenario)
-      ) {
-        return false;
-      }
-    }
-
-    // If ciphers match entered username and password values
-    if (usernamePasswordMatches.length > 0) {
-      // and username, password, and new password values were entered
-      if (
-        inputScenario === inputScenarios.usernamePasswordNewPassword &&
-        changePasswordNotificationIsEnabled
-      ) {
-        await this.pushChangePasswordToQueue(
-          usernamePasswordMatches,
-          loginDomain,
-          // @TODO handle empty strings / incomplete data structure
-          data.newPassword || data.password,
-          tab,
-        );
-
-        return true;
-      }
-
-      if (inputScenario === inputScenarios.usernamePassword) {
-        return false;
-      }
-    }
-
-    // If ciphers match entered username value (only)
-    if (usernameOnlyMatches.length > 0) {
-      if (
-        (
-          [
-            inputScenarios.usernamePasswordNewPassword,
-            inputScenarios.usernameNewPassword,
-            inputScenarios.usernamePassword,
-          ] as InputScenario[]
-        ).includes(inputScenario) &&
-        changePasswordNotificationIsEnabled
-      ) {
-        await this.pushChangePasswordToQueue(
-          usernameOnlyMatches,
-          loginDomain,
-          // @TODO handle empty strings / incomplete data structure
-          data.newPassword || data.password,
-          tab,
-        );
-
-        return true;
-      }
-
-      // Early exit in this scenario as it represents "no change"
-      if (inputScenario === inputScenarios.username) {
-        return false;
-      }
-    }
-
-    // If ciphers match entered new password value (only)
-    if (newPasswordOnlyMatches.length > 0) {
-      // Early exit in these scenarios
-      if (
-        (
-          [
-            inputScenarios.usernameNewPassword, // unclear user expectation
-            inputScenarios.password, // likely nothing to change
-            inputScenarios.newPassword, // nothing to change
-          ] as InputScenario[]
-        ).includes(inputScenario)
-      ) {
-        return false;
-      }
-
-      // and username, password, and new password values were entered
-      if (
-        inputScenario === inputScenarios.usernamePasswordNewPassword &&
-        newLoginNotificationIsEnabled
-      ) {
-        if (data?.username === null || data?.username === undefined || data.username === "") {
-          return false;
-        }
-        await this.pushAddLoginToQueue(
-          loginDomain,
-          {
-            username: data.username,
-            url: data.uri,
-            password: data.newPassword || data.password,
-          },
-          tab,
-        );
-
-        return true;
-      }
-    }
-
-    // If ciphers match entered password value (only)
-    if (passwordOnlyMatches.length > 0) {
-      if (
-        (
-          [
-            inputScenarios.usernamePasswordNewPassword,
-            inputScenarios.usernamePassword,
-            inputScenarios.passwordNewPassword,
-          ] as InputScenario[]
-        ).includes(inputScenario) &&
-        changePasswordNotificationIsEnabled
-      ) {
-        await this.pushChangePasswordToQueue(
-          passwordOnlyMatches,
-          loginDomain,
-          // @TODO handle empty strings / incomplete data structure
-          data.newPassword || data.password,
-          tab,
-        );
-
-        return true;
-      }
-
-      // Early exit in this scenario as it represents "no change"
-      if (inputScenario === inputScenarios.password) {
-        return false;
-      }
-    }
-
-    return false;
   }
 
   /**

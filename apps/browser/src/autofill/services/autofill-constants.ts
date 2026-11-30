@@ -178,6 +178,11 @@ export class AutoFillConstants {
     "new e-mail",
     "new password",
     "new-password",
+    "新密码",
+    "确认密码",
+    "确认新密码",
+    "重复密码",
+    "再次输入",
     "neuer benutzer",
     "neues passwort",
     "neue e-mail",
@@ -192,7 +197,12 @@ export class AutoFillConstants {
     "update password",
     "change password",
     "current password",
+    "old password",
     "kennwort ändern",
+    "旧密码",
+    "当前密码",
+    "原密码",
+    "现密码",
   ];
 
   /**

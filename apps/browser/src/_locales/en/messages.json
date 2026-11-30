@@ -1489,6 +1489,17 @@
   "notificationChangeSave": {
     "message": "Update"
   },
+  "notificationUpdateConfirm": {
+    "message": "Confirm update"
+  },
+  "notificationUpdateConfirmBody": {
+    "message": "Replace the saved password for $ACCOUNT$.",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
   "notificationUnlockDesc": {
     "message": "Unlock your Bitwarden vault to complete the autofill request."
   },

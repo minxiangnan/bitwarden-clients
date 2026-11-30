@@ -351,13 +351,43 @@ describe("OverlayNotificationsBackground", () => {
       );
       await flushPromises();
 
-      expect(overlayNotificationsBackground["modifyLoginCipherFormData"].get(sender.tab.id)).toEqual(
+      expect(
+        overlayNotificationsBackground["modifyLoginCipherFormData"].get(sender.tab.id),
+      ).toEqual({
+        uri: "https://example.com/password",
+        username: "ada",
+        password: "secret",
+        newPassword: "",
+      });
+    });
+
+    it("keeps the username when a passwordless first step finishes", async () => {
+      const tab = mock<chrome.tabs.Tab>({
+        id: sender.tab.id,
+        status: "complete",
+        url: "https://example.com/username",
+      });
+      jest.spyOn(BrowserApi, "getTab").mockResolvedValue(tab);
+      jest.spyOn(notificationBackground, "triggerCipherNotification").mockResolvedValue(false);
+      overlayNotificationsBackground["capturedUsernames"].set(sender.tab.id, {
+        origin: "https://example.com",
+        username: "ada",
+        expiresAt: Date.now() + 60_000,
+      });
+
+      await overlayNotificationsBackground["processNotifications"](
+        "request-1",
         {
-          uri: "https://example.com/password",
+          uri: "https://example.com/username",
           username: "ada",
-          password: "secret",
+          password: "",
           newPassword: "",
         },
+        tab,
+      );
+
+      expect(overlayNotificationsBackground["capturedUsernames"].get(sender.tab.id)?.username).toBe(
+        "ada",
       );
     });
 

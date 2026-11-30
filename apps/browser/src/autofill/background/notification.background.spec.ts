@@ -12,7 +12,6 @@ import { ExtensionCommand } from "@bitwarden/common/autofill/constants";
 import { DomainSettingsService } from "@bitwarden/common/autofill/services/domain-settings.service";
 import { UserNotificationSettingsServiceAbstraction } from "@bitwarden/common/autofill/services/user-notification-settings.service";
 import { ProductTierType } from "@bitwarden/common/billing/enums";
-import { UriMatchStrategy } from "@bitwarden/common/models/domain/domain-service";
 import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
 import { EnvironmentService } from "@bitwarden/common/platform/abstractions/environment.service";
 import { LogService } from "@bitwarden/common/platform/abstractions/log.service";
@@ -981,14 +980,16 @@ describe("NotificationBackground", () => {
           await notificationBackground.triggerCipherNotification(formEntryData, tab);
 
           expect(getAllDecryptedForUrlSpy).not.toHaveBeenCalled();
-          expect(pushAddLoginToQueueSpy).not.toHaveBeenCalled();
-
-          expect(pushChangePasswordToQueueSpy).toHaveBeenCalledWith(
-            null,
+          expect(pushChangePasswordToQueueSpy).not.toHaveBeenCalled();
+          expect(pushAddLoginToQueueSpy).toHaveBeenCalledWith(
             mockFormattedURI,
-            formEntryData.newPassword,
+            {
+              username: formEntryData.username,
+              url: formEntryData.uri,
+              password: formEntryData.newPassword,
+            },
             tab,
-            true, // will yield an unlock prompt followed by an update password prompt
+            true,
           );
         });
 
@@ -1017,7 +1018,6 @@ describe("NotificationBackground", () => {
             formEntryData.uri,
             userId,
             CipherUse.SavePrompt,
-            { defaultMatch: UriMatchStrategy.Host },
           );
 
           expect(pushChangePasswordToQueueSpy).not.toHaveBeenCalled();
@@ -1058,7 +1058,7 @@ describe("NotificationBackground", () => {
           expect(pushAddLoginToQueueSpy).not.toHaveBeenCalled();
         });
 
-        it("and cipher update candidates match `password` only, trigger an update cipher notification with those candidates", async () => {
+        it("and the old password matches other accounts, save a new login for the typed username", async () => {
           const storedCiphersForURL = [
             mock<CipherView>({
               id: "cipher-id-1",
@@ -1079,16 +1079,19 @@ describe("NotificationBackground", () => {
 
           await notificationBackground.triggerCipherNotification(formEntryData, tab);
 
-          expect(pushAddLoginToQueueSpy).not.toHaveBeenCalled();
-          expect(pushChangePasswordToQueueSpy).toHaveBeenCalledWith(
-            ["cipher-id-1", "cipher-id-2"],
+          expect(pushChangePasswordToQueueSpy).not.toHaveBeenCalled();
+          expect(pushAddLoginToQueueSpy).toHaveBeenCalledWith(
             mockFormattedURI,
-            formEntryData.newPassword,
+            {
+              password: formEntryData.newPassword,
+              url: formEntryData.uri,
+              username: formEntryData.username,
+            },
             sender.tab,
           );
         });
 
-        it("and cipher update candidates match `password` only, do not trigger an update cipher notification if the update notification setting is disabled", async () => {
+        it("and the old password matches other accounts, still save when the update prompt is disabled", async () => {
           const storedCiphersForURL = [
             mock<CipherView>({
               id: "cipher-id-1",
@@ -1111,7 +1114,15 @@ describe("NotificationBackground", () => {
           await notificationBackground.triggerCipherNotification(formEntryData, tab);
 
           expect(pushChangePasswordToQueueSpy).not.toHaveBeenCalled();
-          expect(pushAddLoginToQueueSpy).not.toHaveBeenCalled();
+          expect(pushAddLoginToQueueSpy).toHaveBeenCalledWith(
+            mockFormattedURI,
+            {
+              password: formEntryData.newPassword,
+              url: formEntryData.uri,
+              username: formEntryData.username,
+            },
+            sender.tab,
+          );
         });
 
         it("and cipher update candidates match `password` only, as well as `newPassword` only, trigger a new cipher notification", async () => {
@@ -1394,7 +1405,7 @@ describe("NotificationBackground", () => {
 
           expect(pushAddLoginToQueueSpy).not.toHaveBeenCalled();
           expect(pushChangePasswordToQueueSpy).toHaveBeenCalledWith(
-            ["cipher-id-3"],
+            ["cipher-id-3", "cipher-id-4"],
             mockFormattedURI,
             formEntryData.newPassword,
             sender.tab,
@@ -1475,18 +1486,20 @@ describe("NotificationBackground", () => {
           await notificationBackground.triggerCipherNotification(formEntryData, tab);
 
           expect(getAllDecryptedForUrlSpy).not.toHaveBeenCalled();
-          expect(pushAddLoginToQueueSpy).not.toHaveBeenCalled();
-
-          expect(pushChangePasswordToQueueSpy).toHaveBeenCalledWith(
-            null,
+          expect(pushChangePasswordToQueueSpy).not.toHaveBeenCalled();
+          expect(pushAddLoginToQueueSpy).toHaveBeenCalledWith(
             mockFormattedURI,
-            formEntryData.newPassword,
+            {
+              username: formEntryData.username,
+              url: formEntryData.uri,
+              password: formEntryData.newPassword,
+            },
             tab,
-            true, // will yield an unlock followed by an update password notification
+            true,
           );
         });
 
-        it("and cipher update candidates match only `newPassword`, do not trigger a notification", async () => {
+        it("and cipher update candidates match only `newPassword`, save the new username", async () => {
           const storedCiphersForURL = [
             mock<CipherView>({
               id: "cipher-id-1",
@@ -1504,7 +1517,15 @@ describe("NotificationBackground", () => {
           await notificationBackground.triggerCipherNotification(formEntryData, tab);
 
           expect(pushChangePasswordToQueueSpy).not.toHaveBeenCalled();
-          expect(pushAddLoginToQueueSpy).not.toHaveBeenCalled();
+          expect(pushAddLoginToQueueSpy).toHaveBeenCalledWith(
+            mockFormattedURI,
+            {
+              password: formEntryData.newPassword,
+              url: formEntryData.uri,
+              username: formEntryData.username,
+            },
+            sender.tab,
+          );
         });
 
         it("and cipher update candidates match only `username`, trigger an update cipher notification with those candidates", async () => {
@@ -1708,14 +1729,16 @@ describe("NotificationBackground", () => {
           await notificationBackground.triggerCipherNotification(formEntryData, tab);
 
           expect(getAllDecryptedForUrlSpy).not.toHaveBeenCalled();
-          expect(pushAddLoginToQueueSpy).not.toHaveBeenCalled();
-
-          expect(pushChangePasswordToQueueSpy).toHaveBeenCalledWith(
-            null,
+          expect(pushChangePasswordToQueueSpy).not.toHaveBeenCalled();
+          expect(pushAddLoginToQueueSpy).toHaveBeenCalledWith(
             mockFormattedURI,
-            formEntryData.newPassword,
+            {
+              username: null,
+              url: formEntryData.uri,
+              password: formEntryData.newPassword,
+            },
             tab,
-            true, // will yield an unlock followed by an update password notification
+            true,
           );
         });
 
@@ -1796,7 +1819,7 @@ describe("NotificationBackground", () => {
           expect(pushAddLoginToQueueSpy).not.toHaveBeenCalled();
         });
 
-        it("and no cipher update candidates match `password` or `newPassword`, trigger a new cipher notification", async () => {
+        it("and no cipher matches the old or new password, list every login so the user can choose", async () => {
           const storedCiphersForURL = [
             mock<CipherView>({
               id: "cipher-id-1",
@@ -1813,14 +1836,11 @@ describe("NotificationBackground", () => {
 
           await notificationBackground.triggerCipherNotification(formEntryData, tab);
 
-          expect(pushChangePasswordToQueueSpy).not.toHaveBeenCalled();
-          expect(pushAddLoginToQueueSpy).toHaveBeenCalledWith(
+          expect(pushAddLoginToQueueSpy).not.toHaveBeenCalled();
+          expect(pushChangePasswordToQueueSpy).toHaveBeenCalledWith(
+            ["cipher-id-1", "cipher-id-2"],
             mockFormattedURI,
-            {
-              password: formEntryData.newPassword,
-              url: formEntryData.uri,
-              username: formEntryData.username,
-            },
+            formEntryData.newPassword,
             sender.tab,
           );
         });
@@ -2194,14 +2214,16 @@ describe("NotificationBackground", () => {
           await notificationBackground.triggerCipherNotification(formEntryData, tab);
 
           expect(getAllDecryptedForUrlSpy).not.toHaveBeenCalled();
-          expect(pushAddLoginToQueueSpy).not.toHaveBeenCalled();
-
-          expect(pushChangePasswordToQueueSpy).toHaveBeenCalledWith(
-            null,
+          expect(pushChangePasswordToQueueSpy).not.toHaveBeenCalled();
+          expect(pushAddLoginToQueueSpy).toHaveBeenCalledWith(
             mockFormattedURI,
-            formEntryData.newPassword,
+            {
+              username: null,
+              url: formEntryData.uri,
+              password: formEntryData.newPassword,
+            },
             tab,
-            true, // will yield an unlock followed by an update password notification
+            true,
           );
         });
 
@@ -2784,7 +2806,6 @@ describe("NotificationBackground", () => {
             queueMessage.data.uri,
             userId,
             CipherUse.SavePrompt,
-            { defaultMatch: UriMatchStrategy.Host },
           );
           expect(updatePasswordSpy).not.toHaveBeenCalled();
           expect(createWithServerSpy).not.toHaveBeenCalled();

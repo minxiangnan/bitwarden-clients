@@ -32,6 +32,7 @@ import {
 import AutofillField from "../models/autofill-field";
 import AutofillPageDetails from "../models/autofill-page-details";
 import { AutofillInlineMenuContentService } from "../overlay/inline-menu/abstractions/autofill-inline-menu-content.service";
+import { resolveCapturedPasswords } from "../utils/login-prompt";
 import { ElementWithOpId, FillableFormFieldElement, FormFieldElement } from "../types";
 import {
   currentlyInSandboxedIframe,
@@ -762,25 +763,44 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
       password: this.userFilledFields?.["password"]?.value || "",
       newPassword: this.userFilledFields?.["newPassword"]?.value || "",
     };
+    const resolved = resolveCapturedPasswords(this.passwordFieldsOnPage());
+    const password = current.password || this.lastNonEmptyLoginFields.password || resolved.password;
+    let newPassword =
+      current.newPassword || this.lastNonEmptyLoginFields.newPassword || resolved.newPassword;
+    // Qualifiers keep one slot per role, so a confirm field can overwrite the
+    // old password and hide the new one. The page-level read restores both.
+    if (!current.newPassword && !this.lastNonEmptyLoginFields.newPassword && resolved.newPassword) {
+      newPassword = resolved.newPassword;
+      if (resolved.password && resolved.password !== resolved.newPassword) {
+        return {
+          uri: globalThis.document.URL,
+          username:
+            current.username ||
+            this.lastNonEmptyLoginFields.username ||
+            this.liveUsernameFromPage(),
+          password: resolved.password,
+          newPassword,
+        };
+      }
+    }
     return {
       uri: globalThis.document.URL,
       username:
         current.username || this.lastNonEmptyLoginFields.username || this.liveUsernameFromPage(),
-      password:
-        current.password ||
-        this.lastNonEmptyLoginFields.password ||
-        this.liveLoginFieldValue([
-          'input[autocomplete="current-password"]',
-          'input[type="password"]:not([autocomplete="new-password"])',
-          'input[name="password" i]',
-          'input[name*="password" i]:not([autocomplete="new-password"])',
-        ]),
-      newPassword:
-        current.newPassword ||
-        this.lastNonEmptyLoginFields.newPassword ||
-        this.liveLoginFieldValue(['input[autocomplete="new-password"]']),
+      password,
+      newPassword,
     };
   };
+
+  /** Every password input on the page, including ones the qualifier missed. */
+  private passwordFieldsOnPage() {
+    const fields = globalThis.document.querySelectorAll<HTMLInputElement>('input[type="password"]');
+    return Array.from(fields).map((field) => ({
+      value: field.value || field.dataset?.zhLastValue || "",
+      autocomplete: field.getAttribute("autocomplete"),
+      hint: `${field.name} ${field.id} ${field.placeholder} ${field.getAttribute("aria-label") ?? ""}`,
+    }));
+  }
 
   /**
    * Reads a login value straight from the DOM. Field qualification can lag a
