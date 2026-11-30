@@ -2976,7 +2976,7 @@ describe("CollectAutofillContentService", () => {
   });
 
   describe("startMonitoring / stopMonitoring", () => {
-    it("does not start the attribute observer or shadow walk when the page has no login field", () => {
+    it("does not start a full attribute observer or shadow walk when the page has no login field", () => {
       document.body.innerHTML = "<div><p>Article</p></div>";
       const observeSpy = jest.spyOn(collectAutofillContentService["mutationObserver"], "observe");
       const suspendSpy = jest.spyOn(domQueryService, "suspendShadowProbe");
@@ -2985,6 +2985,8 @@ describe("CollectAutofillContentService", () => {
 
       expect(suspendSpy).toHaveBeenCalled();
       expect(observeSpy).toHaveBeenCalledWith(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["type", "placeholder", "name", "id", "aria-label"],
         childList: true,
         subtree: true,
       });
@@ -3018,6 +3020,61 @@ describe("CollectAutofillContentService", () => {
 
       expect(suspendSpy).toHaveBeenCalled();
       expect(collectAutofillContentService["deferFullMonitoring"]).toBe(true);
+    });
+
+    it("starts full monitoring for a Chinese password placeholder that is still type=text", () => {
+      document.body.innerHTML =
+        '<input type="text" placeholder="<子用户名>@<主账号 ID> 或 <子用户名>@<主账号别名>" />' +
+        '<input type="text" placeholder="请输入登录密码" />';
+
+      collectAutofillContentService.startMonitoring();
+
+      expect(collectAutofillContentService["deferFullMonitoring"]).toBe(false);
+    });
+
+    it("starts full monitoring when a text input's type becomes password", () => {
+      document.body.innerHTML =
+        '<input type="text" id="account" /><input type="text" id="secret" />';
+      collectAutofillContentService.startMonitoring();
+      expect(collectAutofillContentService["deferFullMonitoring"]).toBe(true);
+      const secret = document.getElementById("secret") as HTMLInputElement;
+      secret.setAttribute("type", "password");
+
+      collectAutofillContentService["handleMutationObserverMutation"]([
+        {
+          type: "attributes",
+          attributeName: "type",
+          attributeNamespace: null,
+          oldValue: "text",
+          target: secret,
+          addedNodes: [] as unknown as NodeList,
+          removedNodes: [] as unknown as NodeList,
+          nextSibling: null,
+          previousSibling: null,
+        },
+      ]);
+
+      expect(collectAutofillContentService["deferFullMonitoring"]).toBe(false);
+      expect(collectAutofillContentService["domRecentlyMutated"]).toBe(true);
+      expect(collectAutofillContentService["noFieldsFound"]).toBe(false);
+    });
+
+    it("collects a password field that appears inside a shadow root after load", () => {
+      jest.useFakeTimers();
+      try {
+        document.body.innerHTML = "<div id='host'></div>";
+        collectAutofillContentService.startMonitoring();
+        expect(collectAutofillContentService["deferFullMonitoring"]).toBe(true);
+        const shadow = document.getElementById("host")!.attachShadow({ mode: "open" });
+        shadow.innerHTML = '<input type="password" name="password" />';
+
+        jest.advanceTimersByTime(1000);
+
+        expect(collectAutofillContentService["deferFullMonitoring"]).toBe(false);
+        expect(collectAutofillContentService["domRecentlyMutated"]).toBe(true);
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     it("starts full monitoring once a password field is inserted", () => {

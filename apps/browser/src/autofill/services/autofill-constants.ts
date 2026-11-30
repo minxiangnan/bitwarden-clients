@@ -88,6 +88,9 @@ export class AutoFillConstants {
     "user id",
     "customer id",
     "login id",
+    // Chinese account boxes. Matched as a substring, so `子用户名` qualifies.
+    "用户名",
+    "子用户",
     // German
     "benutzername",
     "benutzer name",
@@ -233,7 +236,7 @@ export class AutoFillConstants {
   static readonly FieldIgnoreList: string[] = ["captcha", "findanything", "forgot"];
 
   /** Normalized substring tokens that identify a field as password-like. */
-  static readonly PasswordFieldNameTokens: string[] = ["password", "passwd"];
+  static readonly PasswordFieldNameTokens: string[] = ["password", "passwd", "密码", "密碼"];
 
   static readonly PasswordFieldExcludeList: string[] = [
     "hint",

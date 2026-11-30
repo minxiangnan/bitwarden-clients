@@ -5,6 +5,7 @@ import {
   fieldContainsKeyword,
   getSubmitButtonKeywordsSet,
   isNonLoginUsernameField,
+  isAccountIdFieldBeforePassword,
   isNearestVisibleTextFieldBeforePassword,
   isAmbiguousFieldNonLogin,
   KeywordMatchMode,
@@ -175,6 +176,25 @@ export class InlineMenuFieldQualificationService implements InlineMenuFieldQuali
    * @param pageDetails - The details of the page that the field is on.
    */
   isFieldForLoginForm(field: AutofillField, pageDetails: AutofillPageDetails): boolean {
+    if (this.qualifyFieldForLoginForm(field, pageDetails)) {
+      return true;
+    }
+    // The first scan often runs before layout, so viewable is still false and the
+    // username heuristic bails out. Qualify as if it were on screen; the overlay
+    // keeps the focus fallback until the field is actually visible.
+    if (field.viewable === true) {
+      return false;
+    }
+    const measured = Object.assign(Object.create(Object.getPrototypeOf(field)), field, {
+      viewable: true,
+    }) as AutofillField;
+    return this.qualifyFieldForLoginForm(measured, pageDetails);
+  }
+
+  private qualifyFieldForLoginForm(
+    field: AutofillField,
+    pageDetails: AutofillPageDetails,
+  ): boolean {
     /**
      * Totp inline menu is available only for premium users.
      */
@@ -193,11 +213,12 @@ export class InlineMenuFieldQualificationService implements InlineMenuFieldQuali
     }
 
     // A box named "username" is the usual signal. Pages that omit the name,
-    // autocomplete, and any keyword (a placeholder of `<子用户名>@<主账号 ID>`
-    // does not match the keyword list) still put one visible text input
-    // directly before the password. That input is the account name.
+    // autocomplete, and any keyword still put one visible text input directly
+    // before the password. That input is the account name.
     const isUsernameField =
-      this.isUsernameField(field) || isNearestVisibleTextFieldBeforePassword(field, pageDetails);
+      this.isUsernameField(field) ||
+      isNearestVisibleTextFieldBeforePassword(field, pageDetails) ||
+      isAccountIdFieldBeforePassword(field, pageDetails);
     if (!isUsernameField) {
       return false;
     }

@@ -201,6 +201,19 @@ class DomElementVisibilityService implements DomElementVisibilityServiceInterfac
       return true;
     }
 
+    // Placeholder guides and prefix icons sit in the same control and cover the
+    // input's center (Tencent `input-with-guide`). A page-sized overlay does not.
+    if (
+      elementAtCenterPoint &&
+      this.coveringElementIsFieldChrome(
+        targetElement,
+        elementAtCenterPoint,
+        elementBoundingClientRect,
+      )
+    ) {
+      return true;
+    }
+
     const targetElementLabelsSet = new Set((targetElement as FillableFormFieldElement).labels);
     if (targetElementLabelsSet.has(elementAtCenterPoint as HTMLLabelElement)) {
       return true;
@@ -209,6 +222,30 @@ class DomElementVisibilityService implements DomElementVisibilityServiceInterfac
     const closestParentLabel = elementAtCenterPoint?.parentElement?.closest("label");
 
     return closestParentLabel ? targetElementLabelsSet.has(closestParentLabel) : false;
+  }
+
+  private coveringElementIsFieldChrome(
+    formFieldElement: FormFieldElement,
+    cover: Element,
+    fieldRect: DOMRectReadOnly,
+  ): boolean {
+    if (cover.matches("input, textarea, select, button")) {
+      return false;
+    }
+    const parent = formFieldElement.parentElement;
+    if (parent == null || !parent.contains(cover)) {
+      return false;
+    }
+    this.cachedComputedStyle = null;
+    if (this.getElementStyle(cover as HTMLElement, "pointer-events") === "none") {
+      this.cachedComputedStyle = null;
+      return true;
+    }
+    this.cachedComputedStyle = null;
+    const coverRect = cover.getBoundingClientRect();
+    const coverArea = coverRect.width * coverRect.height;
+    const fieldArea = Math.max(fieldRect.width * fieldRect.height, 1);
+    return coverArea > 0 && coverArea <= fieldArea * 4;
   }
 }
 

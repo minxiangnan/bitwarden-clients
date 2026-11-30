@@ -418,5 +418,39 @@ describe("DomElementVisibilityService", () => {
 
       expect(formFieldIsNotHiddenBehindAnotherElement).toEqual(false);
     });
+
+    it("returns true when a placeholder guide in the same control covers the input", () => {
+      const usernameElement = document.querySelector("input[name='username']") as FormFieldElement;
+      const guide = document.createElement("span");
+      usernameElement.parentElement!.appendChild(guide);
+      document.elementFromPoint = jest.fn(() => guide);
+      const fieldRect = createBoundingClientRectMock({ width: 336, height: 32 });
+      jest
+        .spyOn(guide, "getBoundingClientRect")
+        .mockReturnValue(createBoundingClientRectMock({ width: 300, height: 20 }));
+
+      const formFieldIsNotHiddenBehindAnotherElement = domElementVisibilityService[
+        "formFieldIsNotHiddenBehindAnotherElement"
+      ](usernameElement, fieldRect);
+
+      expect(formFieldIsNotHiddenBehindAnotherElement).toEqual(true);
+    });
+
+    it("returns false when a page-sized overlay covers the input", () => {
+      const usernameElement = document.querySelector("input[name='username']") as FormFieldElement;
+      const overlay = document.createElement("div");
+      usernameElement.parentElement!.appendChild(overlay);
+      document.elementFromPoint = jest.fn(() => overlay);
+      const fieldRect = createBoundingClientRectMock({ width: 336, height: 32 });
+      jest
+        .spyOn(overlay, "getBoundingClientRect")
+        .mockReturnValue(createBoundingClientRectMock({ width: 1400, height: 900 }));
+
+      const formFieldIsNotHiddenBehindAnotherElement = domElementVisibilityService[
+        "formFieldIsNotHiddenBehindAnotherElement"
+      ](usernameElement, fieldRect);
+
+      expect(formFieldIsNotHiddenBehindAnotherElement).toEqual(false);
+    });
   });
 });
