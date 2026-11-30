@@ -1,8 +1,10 @@
-import { joinAuthenticatorNotes, splitAuthenticatorNotes } from "./authenticator-meta";
 import {
+  ALL_GROUPS_ID,
   arrangedForPlacement,
   authenticatorSections,
   catalogExtras,
+  entriesForGroupChip,
+  groupChips,
   groupIdOf,
   GROUP_CATALOG_KEY,
   isGroupCatalog,
@@ -13,8 +15,10 @@ import {
   reorderGroupRecords,
   UNGROUPED_TITLE,
 } from "./authenticator-groups";
-import { placementAfterMove } from "./totp-order";
+import { joinAuthenticatorNotes, splitAuthenticatorNotes } from "./authenticator-meta";
+import { readAuthenticatorUi, writeAuthenticatorUi } from "./authenticator-ui-state";
 import { AuthenticatorEntryView } from "./authenticator.models";
+import { placementAfterMove } from "./totp-order";
 
 function entry(partial: Partial<AuthenticatorEntryView>): AuthenticatorEntryView {
   return {
@@ -108,6 +112,71 @@ describe("authenticator groups", () => {
     });
     expect(found.map((section) => section.title)).toEqual(["工作", "生活", UNGROUPED_TITLE]);
     expect(found.every((section) => !section.collapsed)).toBe(true);
+  });
+
+  it("lists horizontal chips with empty groups and filters the flat list", () => {
+    const cloud = { id: "cloud", name: "腾讯云", order: 3000, extras: {} };
+    const entries = [
+      entry({ id: "a", notesExtras: { "zh.totp.group": "life" } }),
+      entry({ id: "b", notesExtras: { "zh.totp.group": "work" } }),
+      entry({ id: "c" }),
+      entry({
+        id: "catalog",
+        secret: "ZHGROUPCATALOG",
+        notesExtras: catalogExtras([work, life, cloud]),
+      }),
+    ];
+    const groups = readGroupCatalog(entries).groups;
+    const chips = groupChips(entries, groups);
+
+    expect(chips.map((chip) => [chip.id, chip.count, chip.empty])).toEqual([
+      [ALL_GROUPS_ID, 3, false],
+      ["work", 1, false],
+      ["life", 1, false],
+      ["cloud", 0, true],
+      ["", 1, false],
+    ]);
+    expect(entriesForGroupChip(entries, groups, ALL_GROUPS_ID).map((item) => item.id)).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
+    expect(entriesForGroupChip(entries, groups, "work").map((item) => item.id)).toEqual(["b"]);
+    expect(entriesForGroupChip(entries, groups, "").map((item) => item.id)).toEqual(["c"]);
+    expect(entriesForGroupChip(entries, groups, "cloud")).toEqual([]);
+  });
+
+  it("shows only 全部 until a named group exists", () => {
+    const entries = [entry({ id: "a" }), entry({ id: "b" })];
+    expect(groupChips(entries, []).map((chip) => chip.id)).toEqual([ALL_GROUPS_ID]);
+    expect(entriesForGroupChip(entries, [], ALL_GROUPS_ID).map((item) => item.id)).toEqual([
+      "a",
+      "b",
+    ]);
+  });
+
+  it("remembers the selected chip on this device and defaults to 全部", () => {
+    const saved = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        saved.set(key, value);
+      },
+    };
+    expect(readAuthenticatorUi(null).selectedGroupId).toBe(ALL_GROUPS_ID);
+    expect(readAuthenticatorUi(storage).selectedGroupId).toBe(ALL_GROUPS_ID);
+
+    writeAuthenticatorUi(storage, {
+      ...readAuthenticatorUi(storage),
+      selectedGroupId: "",
+    });
+    expect(readAuthenticatorUi(storage).selectedGroupId).toBe("");
+
+    writeAuthenticatorUi(storage, {
+      ...readAuthenticatorUi(storage),
+      selectedGroupId: "work",
+    });
+    expect(readAuthenticatorUi(storage).selectedGroupId).toBe("work");
   });
 
   it("stays a flat list until a named group exists", () => {

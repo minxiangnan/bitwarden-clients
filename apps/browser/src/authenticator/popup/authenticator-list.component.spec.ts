@@ -6,6 +6,7 @@ import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.servic
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
 import { ToastService } from "@bitwarden/components";
 
+import { catalogExtras } from "../authenticator-groups";
 import { AuthenticatorEntryView } from "../authenticator.models";
 
 import {
@@ -103,6 +104,45 @@ describe("AuthenticatorListComponent", () => {
     component["ui"].recentOnly.set(true);
     fixture.detectChanges();
     expect(component["canDrag"]()).toBe(false);
+  });
+
+  it("shows every code for 全部 and only one group after that chip is selected", () => {
+    const { fixture, authenticator } = setup();
+    const component = fixture.componentInstance;
+    const work = {
+      ...entry,
+      id: "work-row",
+      notesExtras: { "zh.totp.group": "work" },
+    };
+    const loose = { ...entry, id: "loose", secret: "LOOSESECRETSECRET" };
+    const catalog = {
+      ...entry,
+      id: "catalog",
+      secret: "ZHGROUPCATALOG",
+      notesExtras: catalogExtras([
+        { id: "work", name: "工作", order: 1000, extras: {} },
+        { id: "cloud", name: "腾讯云", order: 2000, extras: {} },
+      ]),
+    };
+    authenticator.state$.next({
+      status: "ready",
+      entries: [work, loose, catalog],
+      syncedAt: null,
+    });
+
+    expect(component["chips"]().map((chip) => [chip.id, chip.count, chip.empty])).toEqual([
+      ["*", 2, false],
+      ["work", 1, false],
+      ["cloud", 0, true],
+      ["", 1, false],
+    ]);
+    expect(component["shown"]().map((item) => item.id).sort()).toEqual(["loose", "work-row"]);
+
+    component["selectGroup"]("work");
+    expect(component["shown"]().map((item) => item.id)).toEqual(["work-row"]);
+    expect(component["canDrag"]()).toBe(true);
+
+    component["selectGroup"]("*");
   });
 
   it("still copies on a short click, and shows the full name with the full notes", async () => {

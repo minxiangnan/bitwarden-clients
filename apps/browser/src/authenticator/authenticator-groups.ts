@@ -184,6 +184,86 @@ export function reorderGroupRecords(
   });
 }
 
+/** Chip id for 全部. It is not a catalog group id. */
+export const ALL_GROUPS_ID = "*";
+
+export type GroupChip = {
+  /** `*` is 全部. `""` is 未分组. Anything else is a catalog group id. */
+  id: string;
+  kind: "all" | "group" | "ungrouped";
+  /** Catalog name. 全部 and 未分组 are translated by the caller. */
+  name: string | null;
+  count: number;
+  empty: boolean;
+};
+
+/**
+ * Horizontal chips: 全部, then named groups in catalog order, then 未分组.
+ * Empty named groups stay in the row. With no named groups, only 全部 is returned.
+ * Counts follow `entries` (already searched or limited to recent). The catalog row is omitted.
+ */
+export function groupChips(
+  entries: readonly AuthenticatorEntryView[],
+  groups: readonly AuthenticatorGroupRecord[],
+): GroupChip[] {
+  const visible = entries.filter((entry) => !isGroupCatalog(entry));
+  const counts = new Map<string, number>(groups.map((group) => [group.id, 0]));
+  let loose = 0;
+  for (const entry of visible) {
+    const id = groupIdOf(entry, groups);
+    if (id && counts.has(id)) {
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    } else {
+      loose += 1;
+    }
+  }
+  const chips: GroupChip[] = [
+    {
+      id: ALL_GROUPS_ID,
+      kind: "all",
+      name: null,
+      count: visible.length,
+      empty: visible.length === 0,
+    },
+  ];
+  for (const group of groups) {
+    const count = counts.get(group.id) ?? 0;
+    chips.push({
+      id: group.id,
+      kind: "group",
+      name: group.name,
+      count,
+      empty: count === 0,
+    });
+  }
+  if (groups.length > 0) {
+    chips.push({
+      id: "",
+      kind: "ungrouped",
+      name: null,
+      count: loose,
+      empty: loose === 0,
+    });
+  }
+  return chips;
+}
+
+/**
+ * Entries for one chip. `*` is every entry. `""` is 未分组.
+ * A named id keeps only members of that group. The catalog row is omitted.
+ */
+export function entriesForGroupChip(
+  entries: readonly AuthenticatorEntryView[],
+  groups: readonly AuthenticatorGroupRecord[],
+  chipId: string,
+): AuthenticatorEntryView[] {
+  const visible = entries.filter((entry) => !isGroupCatalog(entry));
+  if (chipId === ALL_GROUPS_ID) {
+    return visible;
+  }
+  return visible.filter((entry) => (groupIdOf(entry, groups) ?? "") === chipId);
+}
+
 export type AuthenticatorSection = {
   /** Empty string is 未分组. */
   id: string;

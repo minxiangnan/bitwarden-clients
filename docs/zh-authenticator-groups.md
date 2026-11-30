@@ -1,6 +1,6 @@
 # Authenticator groups
 
-The authenticator API has no group column. Chrome, Edge, Firefox, and Android share this format. It syncs through the existing encrypted `notes` field on `POST` and `PUT /api/authenticator`. Collapse state does not sync.
+The authenticator API has no group column. Chrome, Edge, Firefox, and Android share this format. It syncs through the existing encrypted `notes` field on `POST` and `PUT /api/authenticator`. Which chip is selected does not sync.
 
 ## Entry membership
 
@@ -42,10 +42,45 @@ Unknown keys on the catalog object itself, beside `zh.totp.catalog` and `groups`
 
 The catalog row uses name `分组目录`, secret `ZHGROUPCATALOG`, SHA1, 6 digits, period 30. Those values are only so the row can be stored. Clients recognize the catalog by `zh.totp.catalog`, not by the name or the secret.
 
-Deleting a group removes it from `groups` and deletes `zh.totp.group` on entries that pointed at it. The entries remain. They show under 未分组, which is not a catalog record and is always last. With no named groups, the list is flat and has no 未分组 header.
+Deleting a group removes it from `groups` and deletes `zh.totp.group` on entries that pointed at it. The entries remain. They show under 未分组, which is not a catalog record and is always last. With no named groups, the list is flat and there is no 未分组 chip.
 
 Group reorder uses the same midpoint rules as entry order (step 1000, gap 0.001). Android should sort by the stored decimal and use those rules when it reorders, so both clients land on the same numbers.
 
+## Popup chips
+
+Extension 1.3.9 and Android 1.1.7 use the same list. There are no vertical collapsible headers.
+
+Under the search field, one horizontal row:
+
+1. `全部` plus the count of entries after search (and after the recent filter, when that filter is on).
+2. Each named group, in catalog order, as name plus count. A group with count 0 stays on the row and is drawn fainter.
+3. `未分组` plus its count. Only when at least one named group exists. Always last. Not a catalog record.
+4. `编辑` at the trailing end, outside the scroll. It opens the existing management screen: create, rename, delete (two confirmations), and reorder. It does not create a group by itself.
+
+The row scrolls sideways when the names do not fit. `编辑` stays put.
+
+Selected chip: terracotta fill (`primary`) and `on-primary` text. Unselected: hairline border, transparent fill, ink text. An empty unselected chip uses the faint color. No pure black.
+
+`全部` is the default. It shows every entry in one flat list, sorted by `zh.totp.order`. Tapping another chip shows only that group's entries, still one flat list in `zh.totp.order`. Nothing is collapsed.
+
+The shortcuts under that row are 最近使用, 扫描当前标签页, 选择, and 更多. There is no second 分组 shortcut.
+
+Search narrows entries first. Chip counts use that same set. Empty named groups remain visible. Recent-only does the same, then the selected chip.
+
+A 400ms press-and-hold drags a row in `全部` and inside one group. The drop writes `zh.totp.order` with the same midpoint rules (step 1000, gap 0.001) and does not change `zh.totp.group`. Moving an entry into another group stays on the row menu and the multi-select bar.
+
+With no named groups, the row is `全部` plus `编辑`.
+
 ## This device only
 
-`localStorage` key `zhAuthenticatorUi` may include `collapsedGroupIds`: a string array of group ids. `""` is 未分组. It is not uploaded.
+`localStorage` key `zhAuthenticatorUi` may include `selectedGroupId`:
+
+| Value    | Chip       |
+| -------- | ---------- |
+| `"*"`    | 全部       |
+| `""`     | 未分组     |
+| group id | that group |
+
+Missing or unknown ids show 全部. It is not uploaded.
+
+`collapsedGroupIds` may still be stored from older builds. The chip list does not read it.

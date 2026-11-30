@@ -9832,6 +9832,15 @@
   "authenticatorGroups": {
     "message": "分组"
   },
+  "authenticatorAllGroups": {
+    "message": "全部"
+  },
+  "authenticatorGroupEdit": {
+    "message": "编辑"
+  },
+  "authenticatorGroupFilterEmpty": {
+    "message": "这个分组里还没有验证码。"
+  },
   "authenticatorUngrouped": {
     "message": "未分组"
   },
@@ -9866,7 +9875,7 @@
     "message": "删除分组"
   },
   "authenticatorGroupEmpty": {
-    "message": "还没有分组。新建后，可以把验证码拖进去。"
+    "message": "还没有分组。新建后，可以从验证码的菜单里移进来。"
   },
   "authenticatorGroupReorderHint": {
     "message": "按住一行可以调整分组顺序。"

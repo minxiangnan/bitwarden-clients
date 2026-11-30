@@ -7,8 +7,13 @@ export type AuthenticatorUiState = {
   sort: AuthenticatorSort;
   group: AuthenticatorGroup;
   recentIds: string[];
-  /** Group ids the person collapsed. Empty string is 未分组. This device only. */
+  /** Group ids the person collapsed. Empty string is 未分组. Unused by the chip list. */
   collapsedGroupIds: string[];
+  /**
+   * Selected chip. `*` is 全部. `""` is 未分组. Anything else is a group id.
+   * This device only.
+   */
+  selectedGroupId: string;
 };
 
 const DEFAULT_UI: AuthenticatorUiState = {
@@ -16,6 +21,7 @@ const DEFAULT_UI: AuthenticatorUiState = {
   group: "none",
   recentIds: [],
   collapsedGroupIds: [],
+  selectedGroupId: "*",
 };
 
 export function readAuthenticatorUi(
@@ -35,6 +41,8 @@ export function readAuthenticatorUi(
       collapsedGroupIds: Array.isArray(parsed.collapsedGroupIds)
         ? parsed.collapsedGroupIds.filter((id) => typeof id === "string").slice(0, 50)
         : [],
+      selectedGroupId:
+        typeof parsed.selectedGroupId === "string" ? parsed.selectedGroupId.slice(0, 64) : "*",
     };
   } catch {
     return { ...DEFAULT_UI, recentIds: [] };
