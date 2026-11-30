@@ -54,7 +54,17 @@ import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.servi
 import { SearchService } from "@bitwarden/common/vault/abstractions/search.service";
 import { CipherType } from "@bitwarden/common/vault/enums";
 import { UnionOfValues } from "@bitwarden/common/vault/types/union-of-values";
+import {
+  isGroupCatalogCipher,
+  matchesPopupCipherType,
+  PopupTypeFilter,
+} from "@bitwarden/common/vault/utils/generic-password";
 import { skeletonLoadingDelay } from "@bitwarden/common/vault/utils/skeleton-loading.operator";
+import {
+  vaultTypeCounts,
+  vaultTypeLabelKey,
+  VaultTypeCount,
+} from "@bitwarden/common/vault/utils/vault-type-counts";
 import {
   ButtonModule,
   DialogService,
@@ -94,6 +104,8 @@ import { VaultPopupListTableService } from "../../services/vault-popup-list-tabl
 import { VaultPopupLoadingService } from "../../services/vault-popup-loading.service";
 import { VaultPopupScrollPositionService } from "../../services/vault-popup-scroll-position.service";
 import { VaultPopupTourService } from "../../services/vault-popup-tour.service";
+import { VaultTypeBrowseService } from "../../services/vault-type-browse.service";
+import { PopupCipherViewLike } from "../../views/popup-cipher.view";
 import { AtRiskPasswordCalloutComponent } from "../at-risk-callout/at-risk-password-callout.component";
 import { VaultFadeInOutComponent } from "../vault-fade-in-out/vault-fade-in-out.component";
 import { VaultFadeInOutSkeletonComponent } from "../vault-fade-in-out-skeleton/vault-fade-in-out-skeleton.component";
@@ -109,6 +121,7 @@ import { AppVaultFabComponent } from "./vault-fab/vault-fab.component";
 import { VaultHeaderComponent } from "./vault-header/vault-header.component";
 import { VaultPopupListTableComponent } from "./vault-popup-list-table/vault-popup-list-table.component";
 import { VaultSwitcherComponent } from "./vault-switcher/vault-switcher.component";
+import { VaultTypeSectionComponent } from "./vault-type-section/vault-type-section.component";
 
 import { AutofillVaultListItemsComponent, VaultListItemsContainerComponent } from ".";
 
@@ -153,6 +166,7 @@ type VaultState = UnionOfValues<typeof VaultState>;
     VaultOrganizationUserNotificationsComponent,
     VaultPopupListTableComponent,
     VaultSwitcherComponent,
+    VaultTypeSectionComponent,
   ],
   providers: [{ provide: VaultItemsTransferService, useClass: DefaultVaultItemsTransferService }],
 })
@@ -215,6 +229,32 @@ export class VaultComponent implements OnInit, OnDestroy {
     this.vaultPopupListFiltersService.numberOfAppliedFilters$;
 
   protected filteredCiphers$ = this.vaultPopupItemsService.filteredCiphers$;
+  private readonly typeBrowse = inject(VaultTypeBrowseService);
+  protected readonly typeCounts = toSignal(
+    this.filteredCiphers$.pipe(map((ciphers) => vaultTypeCounts(ciphers))),
+    { initialValue: [] as VaultTypeCount[] },
+  );
+  private readonly listedCiphers = toSignal(this.filteredCiphers$, {
+    initialValue: [] as PopupCipherViewLike[],
+  });
+  protected readonly browsing = computed(() => this.typeBrowse.selected() != null);
+  protected readonly browsedCiphers = computed(() => {
+    const selected = this.typeBrowse.selected();
+    const ciphers = this.listedCiphers();
+    if (selected == null) {
+      return ciphers;
+    }
+    return ciphers.filter(
+      (cipher) => !isGroupCatalogCipher(cipher) && matchesPopupCipherType(cipher, selected),
+    );
+  });
+  protected readonly closeTypeBrowse = (): void => {
+    this.typeBrowse.clear();
+  };
+
+  protected openType(type: PopupTypeFilter): void {
+    this.typeBrowse.open(type);
+  }
   protected favoriteCiphers$ = this.vaultPopupItemsService.favoriteCiphers$;
   protected allFilters$ = this.vaultPopupListFiltersService.allFilters$;
   private readonly vaultPopupListTableService = inject(VaultPopupListTableService);
@@ -324,9 +364,15 @@ export class VaultComponent implements OnInit, OnDestroy {
     { initialValue: ALL_ITEMS_SCOPE as VaultScope | null },
   );
 
-  protected readonly pageTitle = computed(() =>
-    this.vfo1Enabled() && offersVaultChoice(this.vaultNav()) ? "" : this.i18nService.t("vault"),
-  );
+  protected readonly pageTitle = computed(() => {
+    const selected = this.typeBrowse.selected();
+    if (selected != null) {
+      return this.i18nService.t(vaultTypeLabelKey(selected));
+    }
+    return this.vfo1Enabled() && offersVaultChoice(this.vaultNav())
+      ? ""
+      : this.i18nService.t("vault");
+  });
 
   /**
    * Pushes the scope to the root-provided list table service, which cannot see `:vaultId`.

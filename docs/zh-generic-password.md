@@ -30,8 +30,30 @@ The text before the first `[[bwmeta:1]]` is the content. The sentinel and the JS
 
 ## Editing
 
-The form is the name, one multiline content field, and an optional folder. The content can be shown or hidden. Hidden text uses the theme brown, not black. Saving writes the content plus the trailer above. It does not change the cipher type.
+The form is the name, one multiline content field, an optional folder, and the 主密码重新提示 checkbox. The content can be shown or hidden. Hidden text uses the theme brown, not black. Saving writes the content plus the trailer above. It does not change the cipher type.
+
+## Master password re-prompt
+
+This is the official cipher field, shared with Android 1.1.11. It is not a notes key.
+
+| `cipher.reprompt` | Meaning                                      |
+| ----------------- | -------------------------------------------- |
+| `0`               | Off (`CipherRepromptType.None`)              |
+| `1`               | On (`CipherRepromptType.Password`)           |
+
+The edit checkbox reads and writes that field. When it is `1`, these actions ask for the master password before they continue:
+
+- opening the item
+- revealing the content (hiding it does not ask again)
+- copying the content
+- opening edit
+- the autofill-free copy actions
+- the inline list copy button
+
+An account with no master password skips the dialog, the same as the official client. Copying a generic password copies the content in front of the trailer, not the trailer.
 
 ## List
 
 A generic password has its own icon (not the note icon), the name, and the first non-empty line of the content. That line can be masked. The row copies the full content, not just the first line, and shows a top bubble 已复制. The type filter has a 通用密码 chip. The secure-note chip does not include these items.
+
+The vault popup shows a collapsible 类型 section above 所有项目. It lists 登录, 通用密码, 支付卡, 身份, 安全笔记, and SSH 密钥 with counts, and hides a type that has none. A generic password is not counted as a secure note. Tapping a row opens that type, with back. A cipher whose notes trailer has `"zh.totp.catalog":"groups"` is the hidden group catalog and is not counted.

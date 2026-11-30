@@ -248,6 +248,20 @@ describe("CopyCipherFieldDirective", () => {
         copyCipherFieldDirective.cipher,
       );
     });
+
+    it("copies a generic password without the trailer", async () => {
+      const cipher = copyCipherFieldDirective.cipher as CipherView;
+      cipher.notes = 'gate code\n[[bwmeta:1]]{"zh.kind":"generic"}';
+      copyCipherFieldDirective.action = "secureNote";
+
+      await copyCipherFieldDirective.copy();
+
+      expect(copyFieldService.copy).toHaveBeenCalledWith(
+        "gate code",
+        "secureNote",
+        copyCipherFieldDirective.cipher,
+      );
+    });
   });
 
   describe("ssh key", () => {

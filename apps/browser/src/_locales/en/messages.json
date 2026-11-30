@@ -2735,6 +2735,9 @@
   "genericPasswordHide": {
     "message": "Hide content"
   },
+  "masterPasswordReprompt": {
+    "message": "Master password re-prompt"
+  },
   "typeBankAccount": {
     "message": "Bank account"
   },

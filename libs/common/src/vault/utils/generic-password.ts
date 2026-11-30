@@ -1,4 +1,5 @@
 import { CipherType } from "../enums/cipher-type";
+
 import { CipherViewLike, CipherViewLikeUtils } from "./cipher-view-like-utils";
 
 /**
@@ -10,6 +11,14 @@ import { CipherViewLike, CipherViewLikeUtils } from "./cipher-view-like-utils";
 export const GENERIC_PASSWORD_SENTINEL = "[[bwmeta:1]]";
 export const GENERIC_KIND_FIELD = "zh.kind";
 export const GENERIC_KIND = "generic";
+
+/**
+ * Hidden authenticator group catalog. The same trailer key the authenticator
+ * already hides. A vault cipher that carries it is not an item and must not
+ * be counted. See docs/zh-authenticator-groups.md.
+ */
+export const GROUP_CATALOG_FIELD = "zh.totp.catalog";
+export const GROUP_CATALOG_VALUE = "groups";
 
 /** Chip / route value. Not a CipherType, so a stock client never sees a new item type. */
 export const GENERIC_PASSWORD_FILTER = "generic" as const;
@@ -70,6 +79,14 @@ export function isGenericPassword(cipher: CipherViewLike): boolean {
     CipherViewLikeUtils.getType(cipher) === CipherType.SecureNote &&
     splitNotesTrailer(CipherViewLikeUtils.getNotes(cipher)).extras[GENERIC_KIND_FIELD] ===
       GENERIC_KIND
+  );
+}
+
+/** True when the notes trailer marks the hidden group catalog. */
+export function isGroupCatalogCipher(cipher: CipherViewLike): boolean {
+  return (
+    splitNotesTrailer(CipherViewLikeUtils.getNotes(cipher)).extras[GROUP_CATALOG_FIELD] ===
+    GROUP_CATALOG_VALUE
   );
 }
 
