@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 
 import { Page } from "@playwright/test";
 
-import { expect, login, test, watch } from "./extension";
+import { expect, login, PASSWORD, test, watch } from "./extension";
 
 let signedIn = false;
 
@@ -20,12 +20,12 @@ async function openVaultTab(page: Page) {
       window.location.assign(next);
     }
   });
-  await expect(page.getByRole("heading", { name: "密码库", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "密码库", exact: true }).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: /^编辑/ })).toHaveCount(0);
-  const all = page.getByRole("tab", { name: /^全部/ });
+  const all = page.getByRole("tab", { name: /^全部/ }).first();
   await expect(all).toBeVisible();
   await all.click();
-  const search = page.getByPlaceholder("搜索");
+  const search = page.getByPlaceholder("搜索").first();
   if (await search.isVisible()) {
     await search.fill("");
   }
@@ -66,7 +66,7 @@ async function dragAuthRow(page: Page, fromIndex: number, toIndex: number) {
 }
 
 async function searchVault(page: Page, text: string) {
-  await page.getByPlaceholder("搜索").fill(text);
+  await page.getByPlaceholder("搜索").first().fill(text);
 }
 
 function itemNamed(page: Page, name: string) {
@@ -80,11 +80,11 @@ async function expectItemVisible(page: Page, name: string) {
   await scroller.evaluate((el) => {
     el.scrollTop = 0;
   });
+  if ((await item.count()) > 0 && !(await item.isVisible().catch(() => false))) {
+    await item.scrollIntoViewIfNeeded().catch(() => undefined);
+  }
   for (let step = 0; step < 40; step++) {
     if (await item.isVisible().catch(() => false)) {
-      await scroller.evaluate((el) => {
-        el.scrollTop = 0;
-      });
       return;
     }
     const moved = await scroller.evaluate((el) => {
@@ -95,6 +95,9 @@ async function expectItemVisible(page: Page, name: string) {
     if (!moved) {
       break;
     }
+  }
+  if ((await item.count()) > 0) {
+    await item.scrollIntoViewIfNeeded().catch(() => undefined);
   }
   await expect(item).toBeVisible();
 }
@@ -658,6 +661,174 @@ test("lock and unlock", async ({ popup }) => {
     .fill(process.env.ZH_E2E_PASSWORD ?? "ZhE2e-vault-235!");
   await popup.getByRole("button", { name: "解锁" }).click();
   await expect(popup.getByRole("tab", { name: /全部/ })).toBeVisible();
+});
+
+async function confirmReprompt(page: Page) {
+  const dialog = page.getByRole("dialog").filter({ hasText: "确认主密码" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("主密码").fill(PASSWORD);
+  await dialog.getByRole("button", { name: "确定" }).click();
+  await expect(dialog).toBeHidden();
+}
+
+async function viewItem(page: Page, name: string) {
+  await searchVault(page, name);
+  const button = page
+    .getByRole("button", { name: new RegExp(`查看项目 - ${name}(?:\\s|$)`) })
+    .first();
+  const scroller = page.locator(".cdk-virtual-scrollable").last();
+  if (await scroller.count()) {
+    await scroller.evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    for (let step = 0; step < 40; step++) {
+      if (await button.isVisible().catch(() => false)) {
+        break;
+      }
+      const moved = await scroller.evaluate((el) => {
+        const before = el.scrollTop;
+        el.scrollTop = before + el.clientHeight;
+        return el.scrollTop !== before;
+      });
+      if (!moved) {
+        break;
+      }
+    }
+  }
+  await button.click();
+  const dialog = page.getByRole("dialog").filter({ hasText: "确认主密码" });
+  if (await dialog.isVisible().catch(() => false)) {
+    await confirmReprompt(page);
+  }
+  try {
+    await expect.poll(() => page.url(), { timeout: 5_000 }).toContain("view-cipher");
+  } catch {
+    if (await dialog.isVisible().catch(() => false)) {
+      await confirmReprompt(page);
+    } else if (await button.isVisible().catch(() => false)) {
+      await button.click();
+    }
+    await expect.poll(() => page.url(), { timeout: 10_000 }).toContain("view-cipher");
+  }
+}
+
+async function passwordPreference(page: Page) {
+  await route(page, "#/tabs/settings");
+  await route(page, "#/vault-settings");
+  const box = page.getByTestId("show-passwords-by-default");
+  await expect(box).toHaveAttribute("data-saved", /true|false/);
+  return box;
+}
+
+test("passwords are visible by default and the eye can hide them", async ({
+  popup: current,
+  extensionContext,
+  extensionRoot,
+  sink,
+}) => {
+  // The window left by the popout test does not finish loading a cipher view.
+  let popup = current;
+  if (popup.url().includes("popout")) {
+    const fresh = await extensionContext.newPage();
+    watch(fresh, sink);
+    await fresh.goto(extensionRoot);
+    await fresh.setViewportSize({ width: 400, height: 700 });
+    await login(fresh);
+    popup = fresh;
+  }
+  let preference = await passwordPreference(popup);
+  if (!(await preference.isChecked())) {
+    await preference.check();
+    await expect(preference).toHaveAttribute("data-saved", "true");
+  }
+  await expect(preference).toBeChecked();
+
+  try {
+    await openVaultTab(popup);
+    await viewItem(popup, "登录 010");
+    const revealed = popup.getByTestId("login-password-color");
+    await expect(revealed).toContainText("pw-10-secret");
+    const font = await revealed
+      .locator("bit-color-password")
+      .evaluate((el) => getComputedStyle(el).fontFamily);
+    expect(font.toLowerCase()).toMatch(/mono|menlo|consolas|cascadia|dejavu|source code/);
+    await popup.getByTestId("toggle-password").click();
+    await expect(revealed).toHaveCount(0);
+    await expect(popup.getByTestId("login-password")).toHaveAttribute("type", "password");
+    await popup.getByTestId("toggle-password").click();
+    await expect(revealed).toContainText("pw-10-secret");
+
+    await popup.getByRole("button", { name: "编辑" }).click();
+    const password = popup.locator("input[formcontrolname='password']");
+    await expect(password).toHaveAttribute("type", "text");
+    await expect(password).toHaveValue("pw-10-secret");
+    await popup.getByTestId("toggle-password-visibility").click();
+    await expect(password).toHaveAttribute("type", "password");
+    await popup.getByTestId("toggle-password-visibility").click();
+
+    await popup.getByRole("button", { name: "添加字段" }).click();
+    const dialog = popup.getByRole("dialog");
+    await dialog.getByRole("combobox").click();
+    await popup.getByRole("option", { name: "隐藏型" }).click();
+    await dialog.getByLabel("字段标签").fill("端到端隐藏");
+    await dialog.getByRole("button", { name: "添加", exact: true }).click();
+    const hidden = popup.getByTestId("custom-hidden-field").last();
+    await hidden.fill("Secret1");
+    await expect(hidden).toHaveAttribute("type", "text");
+    await popup.getByTestId("visibility-for-custom-hidden-field").last().click();
+    await expect(hidden).toHaveAttribute("type", "password");
+    await popup.getByTestId("visibility-for-custom-hidden-field").last().click();
+    await popup.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(popup.getByText("项目已保存")).toBeVisible();
+    await expect(popup.getByRole("heading", { name: /^编辑/ })).toHaveCount(0);
+    await expect(
+      popup
+        .getByTestId("custom-field")
+        .filter({ hasText: "端到端隐藏" })
+        .locator("textarea")
+        .first(),
+    ).toHaveValue("Secret1");
+
+    await openVaultTab(popup);
+    await viewItem(popup, "支付卡 1");
+    await expect(popup.getByTestId("cardholder-number")).toHaveAttribute("type", "text");
+    await expect(popup.getByTestId("cardholder-number")).toHaveValue(/4242/);
+    await expect(popup.getByTestId("cardholder-code")).toHaveAttribute("type", "text");
+    await expect(popup.getByTestId("cardholder-code")).toHaveValue("123");
+
+    await openVaultTab(popup);
+    await viewItem(popup, "SSH 1");
+    await expect(popup.getByTestId("private-key")).toHaveAttribute("type", "text");
+    await expect(popup.getByTestId("private-key")).toHaveValue(/ssh-ed25519/);
+
+    await openVaultTab(popup);
+    await viewItem(popup, "通用密码 2");
+    const generic = popup.locator("[data-zh-secret]");
+    await expect(generic).toContainText("内容 2");
+    await expect(generic).not.toHaveAttribute("data-zh-masked");
+    await popup.getByRole("button", { name: "隐藏内容" }).click();
+    await expect(generic).toHaveAttribute("data-zh-masked", "true");
+
+    await openVaultTab(popup);
+    await viewItem(popup, "端到端通用密码");
+    const restricted = popup.locator("[data-zh-secret]").first();
+    await expect(restricted).toContainText("内容一行");
+    await expect(restricted).not.toHaveAttribute("data-zh-masked");
+
+    preference = await passwordPreference(popup);
+    await preference.uncheck();
+    await expect(preference).toHaveAttribute("data-saved", "false");
+    await openVaultTab(popup);
+    await viewItem(popup, "登录 010");
+    await expect(popup.getByTestId("login-password-color")).toHaveCount(0);
+    await expect(popup.getByTestId("login-password")).toHaveAttribute("type", "password");
+  } finally {
+    preference = await passwordPreference(popup);
+    if (!(await preference.isChecked())) {
+      await preference.check();
+      await expect(preference).toHaveAttribute("data-saved", "true");
+    }
+  }
 });
 
 test("the run has no uncaught page errors or console errors", async ({ sink }) => {

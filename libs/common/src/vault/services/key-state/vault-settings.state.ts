@@ -34,3 +34,12 @@ export const SHOW_AT_RISK_PASSWORD_NOTIFICATIONS = new UserKeyDefinition<boolean
     clearOn: [], // do not clear user settings
   },
 );
+
+export const SHOW_PASSWORDS_BY_DEFAULT = new UserKeyDefinition<boolean>(
+  VAULT_SETTINGS_DISK,
+  "showPasswordsByDefault",
+  {
+    deserializer: (obj) => obj,
+    clearOn: [], // do not clear user settings
+  },
+);

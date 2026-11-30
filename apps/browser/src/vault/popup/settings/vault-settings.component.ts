@@ -1,6 +1,15 @@
 import { CommonModule } from "@angular/common";
-import { Component, inject, OnDestroy, OnInit, viewChild } from "@angular/core";
-import { toSignal } from "@angular/core/rxjs-interop";
+import {
+  ChangeDetectorRef,
+  Component,
+  DestroyRef,
+  inject,
+  OnDestroy,
+  OnInit,
+  viewChild,
+} from "@angular/core";
+import { takeUntilDestroyed, toSignal } from "@angular/core/rxjs-interop";
+import { FormBuilder, ReactiveFormsModule } from "@angular/forms";
 import { Router, RouterModule } from "@angular/router";
 import { firstValueFrom, map, switchMap } from "rxjs";
 
@@ -17,8 +26,12 @@ import { MessagingService } from "@bitwarden/common/platform/abstractions/messag
 import { CipherArchiveService } from "@bitwarden/common/vault/abstractions/cipher-archive.service";
 import { PremiumUpgradePromptService } from "@bitwarden/common/vault/abstractions/premium-upgrade-prompt.service";
 import { SyncService } from "@bitwarden/common/vault/abstractions/sync/sync.service.abstraction";
+import { VaultSettingsService } from "@bitwarden/common/vault/abstractions/vault-settings/vault-settings.service";
 import {
   BerryComponent,
+  CardComponent,
+  CheckboxModule,
+  FormFieldModule,
   SpinnerComponent,
   ItemModule,
   ToastOptions,
@@ -46,6 +59,10 @@ import { ImportUpgradeNavigationService } from "../../../tools/popup/settings/im
     PopOutComponent,
     ItemModule,
     BerryComponent,
+    CardComponent,
+    CheckboxModule,
+    FormFieldModule,
+    ReactiveFormsModule,
     PremiumBadgeComponent,
     SpinnerComponent,
     Vfo1I18nPipe,
@@ -81,6 +98,16 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
     ),
   );
 
+  protected readonly form = inject(FormBuilder).nonNullable.group({
+    showPasswordsByDefault: true,
+  });
+  /** The value last read from or written to storage. Empty until that round trip finishes. */
+  protected preferenceSaved: "true" | "false" | null = null;
+  /** Form setup can emit before the stored value is applied. Those writes are ignored. */
+  private acceptPreferenceWrite = false;
+  private preferenceWrite = 0;
+  private readonly changeDetector = inject(ChangeDetectorRef);
+
   constructor(
     private router: Router,
     private syncService: SyncService,
@@ -91,9 +118,33 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
     private cipherArchiveService: CipherArchiveService,
     private messagingService: MessagingService,
     private configService: ConfigService,
-  ) {}
+    private vaultSettingsService: VaultSettingsService,
+    private destroyRef: DestroyRef,
+  ) {
+    this.form.controls.showPasswordsByDefault.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((value) => {
+        if (!this.acceptPreferenceWrite) {
+          return;
+        }
+        const write = ++this.preferenceWrite;
+        const next = value ? "true" : "false";
+        this.preferenceSaved = null;
+        void this.vaultSettingsService.setShowPasswordsByDefault(value).then(() => {
+          if (write !== this.preferenceWrite) {
+            return;
+          }
+          this.preferenceSaved = next;
+          this.changeDetector.markForCheck();
+        });
+      });
+  }
 
   async ngOnInit() {
+    const show = await firstValueFrom(this.vaultSettingsService.showPasswordsByDefault$);
+    this.form.controls.showPasswordsByDefault.setValue(show, { emitEvent: false });
+    this.preferenceSaved = show ? "true" : "false";
+    this.acceptPreferenceWrite = true;
     await this.setLastSync();
   }
 

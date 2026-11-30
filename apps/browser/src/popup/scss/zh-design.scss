@@ -255,6 +255,17 @@ textarea[data-zh-secret],
   caret-color: var(--zh-ink);
 }
 
+/* Slotted zeros and a wide mono stack so 0/O and 1/l/I stay distinct. */
+.zh-secret-text,
+.zh-secret-text *,
+[data-zh-secret] {
+  font-family:
+    ui-monospace, "Cascadia Mono", "Sarasa Mono SC", "Noto Sans Mono", "DejaVu Sans Mono",
+    "Source Code Pro", Menlo, Consolas, monospace !important;
+  font-variant-numeric: slashed-zero tabular-nums;
+  letter-spacing: 0.04em;
+}
+
 [data-zh-secret][data-zh-masked] {
   -webkit-text-security: disc;
 }

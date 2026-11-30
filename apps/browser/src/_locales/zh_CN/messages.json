@@ -3415,6 +3415,9 @@
   "showAtRiskPasswordNotifications": {
     "message": "显示存在风险的密码通知"
   },
+  "showPasswordsByDefault": {
+    "message": "查看和编辑时默认显示密码"
+  },
   "lock": {
     "message": "锁定",
     "description": "Verb form: to make secure or inaccessible by"

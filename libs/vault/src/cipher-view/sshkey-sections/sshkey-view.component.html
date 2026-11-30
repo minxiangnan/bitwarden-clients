@@ -12,6 +12,7 @@
         aria-readonly="true"
         type="password"
         data-testid="private-key"
+        class="zh-secret-text"
       />
       <button
         bitSuffix
@@ -19,7 +20,8 @@
         bitIconButton
         bitPasswordInputToggle
         data-testid="toggle-privateKey"
-        [(toggled)]="revealSshKey"
+        [toggled]="revealSshKey"
+        (toggledChange)="setRevealed($event)"
       ></button>
       <button
         bitIconButton="bwi-clone"

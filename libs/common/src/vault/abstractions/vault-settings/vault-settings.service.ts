@@ -25,6 +25,11 @@ export abstract class VaultSettingsService {
    * to users.
    */
   abstract showAtRiskPasswordNotifications$: Observable<boolean>;
+  /**
+   * Whether view and edit screens show passwords in plain text until the eye hides them.
+   * Missing stored value means on.
+   */
+  abstract showPasswordsByDefault$: Observable<boolean>;
 
   /**
    * Saves the enable passkeys setting to disk.
@@ -46,4 +51,9 @@ export abstract class VaultSettingsService {
    * @param value The new value for the visibility of at-risk password notifications.
    */
   abstract setShowAtRiskPasswordNotifications(value: boolean): Promise<void>;
+  /**
+   * Saves whether view and edit screens show passwords in plain text.
+   * @param value The new value. True shows the secret until the eye hides it.
+   */
+  abstract setShowPasswordsByDefault(value: boolean): Promise<void>;
 }

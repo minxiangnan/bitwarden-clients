@@ -18,6 +18,7 @@ import {
   IconButtonModule,
   SectionHeaderComponent,
   SelectModule,
+  showPasswordsByDefault,
 } from "@bitwarden/components";
 import { PasswordRepromptService } from "@bitwarden/vault";
 
@@ -26,7 +27,7 @@ export type GenericPasswordFolder = {
   name: string;
 };
 
-/** Name, multiline content, and an optional folder. View mode masks the text until it is revealed. */
+/** Name, multiline content, and an optional folder. The eye hides text that starts visible. */
 @Component({
   selector: "app-generic-password-panel",
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -49,7 +50,7 @@ export class GenericPasswordPanelComponent {
   readonly initialContent = input("");
   readonly initialFolderId = input<string | null>(null);
   readonly folders = input<GenericPasswordFolder[]>([]);
-  /** Screenshots start revealed. The product default stays masked. */
+  /** Screenshots can force the secret open. The vault setting otherwise decides. */
   readonly startRevealed = input(false);
   /** Saved cipher.reprompt. Reveal and copy ask before showing the secret. */
   readonly repromptRequired = input(false, { transform: booleanAttribute });
@@ -57,6 +58,9 @@ export class GenericPasswordPanelComponent {
   readonly initialReprompt = input(false, { transform: booleanAttribute });
 
   private readonly passwordRepromptService = inject(PasswordRepromptService);
+  private readonly passwordsVisible = showPasswordsByDefault();
+  /** The eye owns visibility after the first click. */
+  private userToggled = false;
 
   protected readonly name = signal("");
   protected readonly content = signal("");
@@ -71,7 +75,10 @@ export class GenericPasswordPanelComponent {
       this.content.set(this.initialContent());
       this.folderId.set(this.initialFolderId());
       this.reprompt.set(this.initialReprompt());
-      this.revealed.set(this.startRevealed());
+      const show = this.startRevealed() || this.passwordsVisible();
+      if (!this.userToggled) {
+        this.revealed.set(show);
+      }
     });
   }
 
@@ -88,6 +95,7 @@ export class GenericPasswordPanelComponent {
     if (!this.revealed() && !(await this.allowSensitive())) {
       return;
     }
+    this.userToggled = true;
     this.revealed.update((value) => !value);
   }
 

@@ -17,6 +17,7 @@ import {
 } from "@bitwarden/common/dirt/vault-health/services";
 import { LogService } from "@bitwarden/common/platform/abstractions/log.service";
 import { CipherRiskService } from "@bitwarden/common/vault/abstractions/cipher-risk.service";
+import { VaultSettingsService } from "@bitwarden/common/vault/abstractions/vault-settings/vault-settings.service";
 import {
   DialogModule,
   AvatarModule,
@@ -25,6 +26,7 @@ import {
   ToastModule,
   CalloutModule,
   LinkModule,
+  SHOW_PASSWORDS_BY_DEFAULT,
 } from "@bitwarden/components";
 import { KEEPER_SSO_TAB_MONITOR, LASTPASS_IMPORT_PAGE_FOCUS } from "@bitwarden/importer-ui";
 import { safeProvider } from "@bitwarden/ui-common";
@@ -105,6 +107,11 @@ import "../platform/popup/locales";
       useClass: DefaultVaultHealthReportService,
       deps: [CipherRiskService, LogService],
     }),
+    {
+      provide: SHOW_PASSWORDS_BY_DEFAULT,
+      deps: [VaultSettingsService],
+      useFactory: (settings: VaultSettingsService) => settings.showPasswordsByDefault$,
+    },
   ],
   bootstrap: [AppComponent],
 })

@@ -39,7 +39,7 @@
                   formControlName="value"
                   type="password"
                   data-testid="custom-hidden-field"
-                  class="tw-font-mono"
+                  class="tw-font-mono zh-secret-text"
                 />
                 @if (canViewPasswords(i)) {
                   <button
@@ -47,6 +47,7 @@
                     bitIconButton
                     bitSuffix
                     bitPasswordInputToggle
+                    [revealWithVaultSetting]="true"
                     data-testid="visibility-for-custom-hidden-field"
                     (toggledChange)="logHiddenEvent($event)"
                   ></button>

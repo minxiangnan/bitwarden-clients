@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, DebugElement } from "@angular/core";
 import { ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
+import { of } from "rxjs";
 
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 
@@ -12,6 +13,7 @@ import { BitFormFieldControlDirective } from "./form-field-control.directive";
 import { BitFormFieldComponent } from "./form-field.component";
 import { FormFieldModule } from "./form-field.module";
 import { BitPasswordInputToggleDirective } from "./password-input-toggle.directive";
+import { SHOW_PASSWORDS_BY_DEFAULT } from "./password-visibility";
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -122,5 +124,74 @@ describe("PasswordInputToggle", () => {
     it("spellcheck is disabled", () => {
       expect(input.spellcheck!()).toBe(undefined);
     });
+  });
+});
+
+@Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: "test-visible-password",
+  template: `
+    <bit-form-field>
+      <bit-label>Password</bit-label>
+      <input bitInput type="password" />
+      <button
+        type="button"
+        label="Toggle password visibility"
+        bitIconButton
+        bitSuffix
+        bitPasswordInputToggle
+        [revealWithVaultSetting]="true"
+      ></button>
+    </bit-form-field>
+  `,
+  imports: [FormFieldModule, IconButtonModule],
+})
+class VisiblePasswordFieldComponent {}
+
+describe("PasswordInputToggle with the vault default", () => {
+  async function setup(show: boolean) {
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [VisiblePasswordFieldComponent],
+      providers: [
+        { provide: SHOW_PASSWORDS_BY_DEFAULT, useValue: of(show) },
+        {
+          provide: I18nService,
+          useValue: new I18nMockService({
+            toggleVisibility: "Toggle visibility",
+            loading: "Loading",
+          }),
+        },
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(VisiblePasswordFieldComponent);
+    fixture.detectChanges();
+    const formField: BitFormFieldComponent = fixture.debugElement.query(
+      By.directive(BitFormFieldComponent),
+    ).componentInstance;
+    const button: BitIconButtonComponent = fixture.debugElement.query(
+      By.directive(BitIconButtonComponent),
+    ).componentInstance;
+    return { fixture, input: formField.input(), button };
+  }
+
+  it("starts as text when the preference is on, and the eye can hide it", async () => {
+    const { fixture, input, button } = await setup(true);
+    expect(input.type!()).toBe("text");
+    expect(button.icon()).toBe("bwi-eye-slash");
+
+    fixture.debugElement
+      .query(By.directive(BitPasswordInputToggleDirective))
+      .triggerEventHandler("click");
+    fixture.detectChanges();
+
+    expect(input.type!()).toBe("password");
+    expect(button.icon()).toBe("bwi-eye");
+  });
+
+  it("stays masked when the preference is off", async () => {
+    const { input, button } = await setup(false);
+    expect(input.type!()).toBe("password");
+    expect(button.icon()).toBe("bwi-eye");
   });
 });

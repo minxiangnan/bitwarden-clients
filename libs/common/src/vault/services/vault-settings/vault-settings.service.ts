@@ -8,6 +8,7 @@ import {
   SHOW_IDENTITIES_CURRENT_TAB,
   USER_ENABLE_PASSKEYS,
   SHOW_AT_RISK_PASSWORD_NOTIFICATIONS,
+  SHOW_PASSWORDS_BY_DEFAULT,
 } from "../key-state/vault-settings.state";
 import { RestrictedItemTypesService } from "../restricted-item-types.service";
 
@@ -57,6 +58,14 @@ export class VaultSettingsService implements VaultSettingsServiceAbstraction {
   readonly showAtRiskPasswordNotifications$: Observable<boolean> =
     this.showAtRiskPasswordNotificationsState.state$.pipe(map((x) => x ?? true));
 
+  private showPasswordsByDefaultState: ActiveUserState<boolean> =
+    this.stateProvider.getActive(SHOW_PASSWORDS_BY_DEFAULT);
+  /**
+   * {@link VaultSettingsServiceAbstraction.showPasswordsByDefault$}
+   */
+  readonly showPasswordsByDefault$: Observable<boolean> =
+    this.showPasswordsByDefaultState.state$.pipe(map((x) => x ?? true));
+
   constructor(
     private stateProvider: StateProvider,
     private restrictedItemTypesService: RestrictedItemTypesService,
@@ -88,5 +97,12 @@ export class VaultSettingsService implements VaultSettingsServiceAbstraction {
    */
   async setShowAtRiskPasswordNotifications(value: boolean): Promise<void> {
     await this.showAtRiskPasswordNotificationsState.update(() => value);
+  }
+
+  /**
+   * {@link VaultSettingsServiceAbstraction.setShowPasswordsByDefault}
+   */
+  async setShowPasswordsByDefault(value: boolean): Promise<void> {
+    await this.showPasswordsByDefaultState.update(() => value);
   }
 }
