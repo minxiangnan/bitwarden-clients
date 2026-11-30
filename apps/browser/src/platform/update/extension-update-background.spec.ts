@@ -261,8 +261,8 @@ describe("extension update background", () => {
           return {
             ok: true,
             status: 200,
-            headers: { get: () => null },
-            json: () =>
+            headers: { get: (): null => null },
+            json: (): Promise<ReturnType<typeof page>[]> =>
               Promise.resolve([
                 page("v-zh-authenticator-1.3.12"),
                 page("v-zh-authenticator-1.3.11"),
@@ -273,12 +273,12 @@ describe("extension update background", () => {
           ok: true,
           status: 200,
           headers: {
-            get: (name: string) =>
+            get: (name: string): string | null =>
               name.toLowerCase() === "link"
                 ? '<https://api.github.com/repos/minxiangnan/bitwarden-clients/releases?per_page=100&page=2>; rel="next"'
                 : null,
           },
-          json: () =>
+          json: (): Promise<ReturnType<typeof page>[]> =>
             Promise.resolve([
               page("v-zh-authenticator-1.3.9"),
               page("v-zh-authenticator-1.3.13"),
