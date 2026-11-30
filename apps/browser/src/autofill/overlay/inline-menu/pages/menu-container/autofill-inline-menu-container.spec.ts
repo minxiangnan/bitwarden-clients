@@ -117,8 +117,10 @@ describe("AutofillInlineMenuContainer", () => {
       postWindowMessage(message, extensionOrigin);
 
       iframe = autofillInlineMenuContainer["inlineMenuPageIframe"];
-      jest.spyOn(iframe.contentWindow, "postMessage");
+      // jsdom cannot represent a null-origin frame, so the real postMessage throws.
+      jest.spyOn(iframe.contentWindow, "postMessage").mockImplementation(() => undefined);
       postWindowMessage({ command: "inlineMenuPageReady" }, "null", iframe.contentWindow);
+      iframe.dispatchEvent(new Event("load"));
       port = createPortSpyMock(AutofillOverlayPort.Button);
       autofillInlineMenuContainer["port"] = port;
     });

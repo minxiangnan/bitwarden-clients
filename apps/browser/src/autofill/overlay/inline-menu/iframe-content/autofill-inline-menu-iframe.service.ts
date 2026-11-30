@@ -108,23 +108,25 @@ export class AutofillInlineMenuIframeService implements AutofillInlineMenuIframe
     this.defaultIframeAttributes.title = this.iframeTitle;
 
     this.iframe = globalThis.document.createElement("iframe");
-    for (const [attribute, value] of Object.entries(this.defaultIframeAttributes)) {
+    const { src, ...attributesWithoutSrc } = this.defaultIframeAttributes;
+    for (const [attribute, value] of Object.entries(attributesWithoutSrc)) {
       this.iframe.setAttribute(attribute, value);
     }
     this.iframeStyles = { ...this.iframeStyles, ...this.initStyles };
     this.setElementStyles(this.iframe, this.iframeStyles, true);
     this.iframe.addEventListener(EVENTS.LOAD, this.setupPortMessageListener);
-    this.iframeChannel.listen(
-      this.iframe,
-      (origin) => origin === this.extensionOrigin,
-      (data) => commandIs(data, "inlineMenuContainerReady"),
-    );
 
     if (this.ariaAlert) {
       this.createAriaAlertElement();
     }
 
     this.shadow.appendChild(this.iframe);
+    this.iframeChannel.listen(
+      this.iframe,
+      (origin) => origin === this.extensionOrigin,
+      (data) => commandIs(data, "inlineMenuContainerReady"),
+    );
+    this.iframe.src = src;
     this.observeIframe();
   }
 

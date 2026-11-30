@@ -13,6 +13,7 @@ import {
   setElementStyles,
   requestIdleCallbackPolyfill,
 } from "../../../utils";
+import { insertChildBefore } from "../../../utils/safe-dom";
 import {
   InlineMenuExtensionMessageHandlers,
   AutofillInlineMenuContentService as AutofillInlineMenuContentServiceInterface,
@@ -240,7 +241,7 @@ export class AutofillInlineMenuContentService implements AutofillInlineMenuConte
     if (!(await this.isInlineMenuButtonVisible())) {
       this.appendInlineMenuElementToDom(this.buttonElement);
       this.updateInlineMenuElementIsVisibleStatus(AutofillOverlayElement.Button, true);
-      this.buttonElement.showPopover();
+      this.showMenuPopover(this.buttonElement);
     }
   }
 
@@ -256,7 +257,7 @@ export class AutofillInlineMenuContentService implements AutofillInlineMenuConte
     if (!(await this.isInlineMenuListVisible())) {
       this.appendInlineMenuElementToDom(this.listElement);
       this.updateInlineMenuElementIsVisibleStatus(AutofillOverlayElement.List, true);
-      this.listElement.showPopover();
+      this.showMenuPopover(this.listElement);
     }
   }
 
@@ -286,7 +287,12 @@ export class AutofillInlineMenuContentService implements AutofillInlineMenuConte
   private appendInlineMenuElementToDom(element: HTMLElement) {
     const containerElement = this.getInlineMenuContainerElement();
     this.observeContainerElement(containerElement);
-    containerElement.appendChild(element);
+    try {
+      containerElement.appendChild(element);
+    } catch (error) {
+      // eslint-disable-next-line no-console -- content script; LogService is unavailable
+      console.debug("Skipped attaching the inline menu after the page moved its container.", error);
+    }
   }
 
   /**
@@ -617,8 +623,17 @@ export class AutofillInlineMenuContentService implements AutofillInlineMenuConte
   private refreshPopoverAttribute = (element: HTMLElement) => {
     this.checkAndUpdateRefreshCount("popoverAttribute");
     element.setAttribute("popover", "manual");
-    element.showPopover();
+    this.showMenuPopover(element);
   };
+
+  private showMenuPopover(element: HTMLElement) {
+    try {
+      element.showPopover();
+    } catch (error) {
+      // eslint-disable-next-line no-console -- content script; LogService is unavailable
+      console.debug("Skipped showing the inline menu after the page moved it.", error);
+    }
+  }
 
   /**
    * Re-promotes an inline menu popover into the top layer, so that it renders above
@@ -637,8 +652,14 @@ export class AutofillInlineMenuContentService implements AutofillInlineMenuConte
       return false;
     }
 
-    element.hidePopover();
-    element.showPopover();
+    try {
+      element.hidePopover();
+      element.showPopover();
+    } catch (error) {
+      // eslint-disable-next-line no-console -- content script; LogService is unavailable
+      console.debug("Skipped a popover refresh after the page moved the menu.", error);
+      return false;
+    }
 
     return true;
   };
@@ -747,11 +768,11 @@ export class AutofillInlineMenuContentService implements AutofillInlineMenuConte
       if (!this.listElement) {
         return;
       }
-      containerElement.insertBefore(this.buttonElement, this.listElement);
+      insertChildBefore(containerElement, this.buttonElement, this.listElement);
       return;
     }
 
-    containerElement.insertBefore(lastChild, this.buttonElement);
+    insertChildBefore(containerElement, lastChild, this.buttonElement);
   };
 
   /**

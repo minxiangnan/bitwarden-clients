@@ -355,7 +355,7 @@ export class DefaultAutofillLifecycleService implements AutofillLifecycleService
       (await firstValueFrom(this.authService.activeAccountStatus$)) !==
       AuthenticationStatus.LoggedOut;
     if (!accountIsLoggedIn) {
-      this.logService.warning("Autofill monitoring disabled; the active account is logged out.");
+      this.logService.debug("Autofill monitoring disabled; the active account is logged out.");
       return;
     }
     // Fire-and-forget: the bootstrap is already injected at this point, and

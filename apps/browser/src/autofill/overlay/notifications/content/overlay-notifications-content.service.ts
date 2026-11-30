@@ -23,6 +23,7 @@ export class OverlayNotificationsContentService implements OverlayNotificationsC
   private showAnimations: boolean = true;
   private readonly extensionOrigin: string;
   private readonly notificationBarChannel = new ExtensionIframeChannel();
+  private pendingNotificationBarUrl: string | null = null;
   private notificationBarContainerStyles: Partial<CSSStyleDeclaration> = {
     height: "400px",
     width: "430px",
@@ -206,7 +207,6 @@ export class OverlayNotificationsContentService implements OverlayNotificationsC
     const parentOrigin = globalThis.location.origin;
     const iframeUrl = new URL(BrowserApi.getRuntimeURL("notification/bar.html"));
     iframeUrl.searchParams.set("parentOrigin", parentOrigin);
-    this.notificationBarIframeElement.src = iframeUrl.toString();
     this.notificationBarIframeElement.setAttribute("credentialless", "");
     const skipAnimation = !this.showAnimations;
     setElementStyles(
@@ -223,6 +223,7 @@ export class OverlayNotificationsContentService implements OverlayNotificationsC
       EVENTS.LOAD,
       this.handleNotificationBarIframeOnLoad,
     );
+    this.pendingNotificationBarUrl = iframeUrl.toString();
   }
 
   /**
@@ -280,15 +281,24 @@ export class OverlayNotificationsContentService implements OverlayNotificationsC
    * posting earlier throws.
    */
   private listenForNotificationBarReady(initData: NotificationBarIframeInitData) {
-    if (!this.notificationBarIframeElement) {
+    const iframe = this.notificationBarIframeElement;
+    if (!iframe) {
       return;
     }
 
+    // The frame is already on <html>. Listen, then navigate, so neither the
+    // load event nor the ready handshake can arrive before we are listening,
+    // and nothing is posted while the document is still about:blank.
     this.notificationBarChannel.listen(
-      this.notificationBarIframeElement,
+      iframe,
       (origin) => origin === this.extensionOrigin,
       (data) => commandIs(data, "initNotificationBar"),
     );
+    if (this.pendingNotificationBarUrl) {
+      iframe.src = this.pendingNotificationBarUrl;
+      this.pendingNotificationBarUrl = null;
+    }
+
     this.sendMessageToNotificationBarIframe({
       command: "initNotificationBar",
       initData,
@@ -316,6 +326,7 @@ export class OverlayNotificationsContentService implements OverlayNotificationsC
    * @param closedByUserAction - Whether the notification bar was closed by the user.
    */
   private closeNotificationBar(closedByUserAction: boolean = false) {
+    this.pendingNotificationBarUrl = null;
     this.notificationBarChannel.close();
     if (!this.notificationBarRootElement && !this.notificationBarIframeElement) {
       return;
