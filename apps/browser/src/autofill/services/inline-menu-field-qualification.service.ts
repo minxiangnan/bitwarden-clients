@@ -7,6 +7,7 @@ import {
   isNonLoginUsernameField,
   isAccountIdFieldBeforePassword,
   isNearestVisibleTextFieldBeforePassword,
+  isStandaloneLoginIdentifier,
   isAmbiguousFieldNonLogin,
   KeywordMatchMode,
 } from "../utils/qualification";
@@ -37,7 +38,6 @@ export class InlineMenuFieldQualificationService implements InlineMenuFieldQuali
     this.emailAutocompleteValue,
     this.webAuthnAutocompleteValue,
   ]);
-  private fieldIgnoreListString = AutoFillConstants.FieldIgnoreList.join(",");
   private currentPasswordAutocompleteValue = "current-password";
   private newPasswordAutoCompleteValue = "new-password";
   private submitButtonKeywordsMap: SubmitButtonKeywordsMap = new WeakMap();
@@ -218,7 +218,8 @@ export class InlineMenuFieldQualificationService implements InlineMenuFieldQuali
     const isUsernameField =
       this.isUsernameField(field) ||
       isNearestVisibleTextFieldBeforePassword(field, pageDetails) ||
-      isAccountIdFieldBeforePassword(field, pageDetails);
+      isAccountIdFieldBeforePassword(field, pageDetails) ||
+      isStandaloneLoginIdentifier(field, pageDetails);
     if (!isUsernameField) {
       return false;
     }
@@ -1038,6 +1039,18 @@ export class InlineMenuFieldQualificationService implements InlineMenuFieldQuali
       return false;
     }
 
+    if (field.type === "email") {
+      return true;
+    }
+
+    const autoComplete = field.autoCompleteType ?? "";
+    if (
+      AutofillService.autoCompleteTypeIncludesToken(autoComplete, this.usernameAutocompleteValue) ||
+      AutofillService.autoCompleteTypeIncludesToken(autoComplete, this.emailAutocompleteValue)
+    ) {
+      return true;
+    }
+
     return fieldContainsKeyword(field, AutoFillConstants.UsernameFieldNames);
   };
 
@@ -1227,9 +1240,14 @@ export class InlineMenuFieldQualificationService implements InlineMenuFieldQuali
 
     for (let i = 0; i < checkedAttributeValues.length; i++) {
       const checkedAttributeValue = checkedAttributeValues[i];
-      const cleanedValue = checkedAttributeValue?.toLowerCase().replace(/[\s_-]/g, "");
-
-      if (cleanedValue && this.fieldIgnoreListString.indexOf(cleanedValue) > -1) {
+      if (typeof checkedAttributeValue !== "string" || checkedAttributeValue.length === 0) {
+        continue;
+      }
+      // The field must contain an ignore word. The reverse test treated a
+      // one-letter name such as QQ's `u` / `p` as captcha, because those
+      // letters occur inside "captcha".
+      const cleanedValue = checkedAttributeValue.toLowerCase().replace(/[\s_-]/g, "");
+      if (AutoFillConstants.FieldIgnoreList.some((token) => cleanedValue.includes(token))) {
         return true;
       }
     }
