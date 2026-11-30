@@ -120,9 +120,6 @@ export class AuthenticatorListComponent {
   private readonly codes = new Map<string, string>();
 
   protected readonly query = signal("");
-  protected readonly selecting = signal(false);
-  protected readonly selectedIds = signal<ReadonlySet<string>>(new Set());
-  protected readonly moveTarget = signal("");
   protected readonly scanning = signal(false);
   protected readonly scanError = signal<string | null>(null);
   protected readonly busyId = signal<string | null>(null);
@@ -342,7 +339,7 @@ export class AuthenticatorListComponent {
 
   /** Long-press drag reorders the rows on screen. It does not change `zh.totp.group`. */
   protected canDrag(): boolean {
-    return this.canReorder() && !this.selecting();
+    return this.canReorder();
   }
 
   protected selectGroup(id: string): void {
@@ -351,25 +348,6 @@ export class AuthenticatorListComponent {
 
   protected openGroups(): void {
     void this.router.navigate(["/authenticator-groups"]);
-  }
-
-  protected toggleSelecting(): void {
-    this.selecting.update((value) => !value);
-    this.selectedIds.set(new Set());
-  }
-
-  protected isSelected(id: string): boolean {
-    return this.selectedIds().has(id);
-  }
-
-  protected toggleSelected(entry: AuthenticatorEntryView): void {
-    const next = new Set(this.selectedIds());
-    if (next.has(entry.id)) {
-      next.delete(entry.id);
-    } else {
-      next.add(entry.id);
-    }
-    this.selectedIds.set(next);
   }
 
   protected entryGroupId(entry: AuthenticatorEntryView): string | null {
@@ -387,25 +365,6 @@ export class AuthenticatorListComponent {
       await this.authenticator.setEntryGroup(entry, groupId);
     } catch {
       this.failSave();
-    }
-  }
-
-  protected async moveSelected(): Promise<void> {
-    const chosen = this.visible().filter((entry) => this.selectedIds().has(entry.id));
-    if (chosen.length === 0 || this.busyId() != null) {
-      return;
-    }
-    this.busyId.set("selection");
-    try {
-      for (const entry of chosen) {
-        await this.authenticator.setEntryGroup(entry, this.moveTarget() || null);
-      }
-      this.selectedIds.set(new Set());
-      this.selecting.set(false);
-    } catch {
-      this.failSave();
-    } finally {
-      this.busyId.set(null);
     }
   }
 

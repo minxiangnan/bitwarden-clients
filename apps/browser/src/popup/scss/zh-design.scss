@@ -373,9 +373,19 @@ bit-bottom-navigation button {
 
 [data-zh-links] {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-bottom: 12px;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  min-width: 0;
+}
+
+[data-zh-link-dot] {
+  flex: 0 0 auto;
+  width: 3px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--zh-faint);
 }
 
 [data-zh-quiet] {
@@ -492,29 +502,6 @@ bit-bottom-navigation button {
 
 [data-zh-auth-list][data-empty] {
   min-height: 36px;
-}
-
-[data-zh-select-bar] {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--zh-muted);
-  font-size: 12px;
-}
-
-[data-zh-select-bar] select {
-  min-width: 0;
-  flex: 1;
-  border: 1px solid var(--zh-input);
-  border-radius: 8px;
-  background: var(--zh-surface);
-  color: var(--zh-ink);
-  font-size: 13px;
-}
-
-[data-zh-select] {
-  margin-top: 6px;
-  accent-color: var(--zh-primary);
 }
 
 [data-zh-group-create] input,
