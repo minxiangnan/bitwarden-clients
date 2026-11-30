@@ -506,6 +506,110 @@ describe("InlineMenuFieldQualificationService", () => {
     });
 
     describe("qualifying a username field for a login form", () => {
+      it("treats the nearest visible text input before a password as the username without name or autocomplete", () => {
+        const field = mock<AutofillField>({
+          type: "text",
+          autoCompleteType: "off",
+          htmlID: "input-with-guide",
+          htmlName: "",
+          placeholder: "<子用户名>@<主账号 ID> 或 <子用户名>@<主账号别名>",
+          viewable: true,
+          disabled: false,
+          elementNumber: 0,
+          form: undefined,
+        });
+        const passwordField = mock<AutofillField>({
+          type: "password",
+          autoCompleteType: "",
+          htmlID: "",
+          htmlName: "password",
+          placeholder: "请输入登录密码",
+          viewable: true,
+          elementNumber: 1,
+          form: undefined,
+        });
+        pageDetails.forms = {};
+        pageDetails.fields = [field, passwordField];
+
+        expect(inlineMenuFieldQualificationService.isFieldForLoginForm(field, pageDetails)).toBe(
+          true,
+        );
+      });
+
+      it("does not treat an earlier text input as the username when a closer one precedes the password", () => {
+        const earlier = mock<AutofillField>({
+          type: "text",
+          autoCompleteType: "off",
+          htmlID: "search",
+          htmlName: "q",
+          placeholder: "search",
+          viewable: true,
+          disabled: false,
+          elementNumber: 0,
+          form: undefined,
+        });
+        const field = mock<AutofillField>({
+          type: "text",
+          autoCompleteType: "off",
+          htmlID: "account",
+          htmlName: "",
+          placeholder: "<子用户名>@<主账号 ID>",
+          viewable: true,
+          disabled: false,
+          elementNumber: 1,
+          form: undefined,
+        });
+        const passwordField = mock<AutofillField>({
+          type: "password",
+          autoCompleteType: "",
+          htmlID: "",
+          htmlName: "password",
+          placeholder: "password",
+          viewable: true,
+          elementNumber: 2,
+        });
+        pageDetails.forms = {};
+        pageDetails.fields = [earlier, field, passwordField];
+
+        expect(inlineMenuFieldQualificationService.isFieldForLoginForm(earlier, pageDetails)).toBe(
+          false,
+        );
+        expect(inlineMenuFieldQualificationService.isFieldForLoginForm(field, pageDetails)).toBe(
+          true,
+        );
+      });
+
+      it("does not treat a text input that follows the password as the username", () => {
+        const passwordField = mock<AutofillField>({
+          type: "password",
+          autoCompleteType: "",
+          htmlID: "",
+          htmlName: "password",
+          placeholder: "password",
+          viewable: true,
+          disabled: false,
+          elementNumber: 0,
+          form: undefined,
+        });
+        const field = mock<AutofillField>({
+          type: "text",
+          autoCompleteType: "off",
+          htmlID: "",
+          htmlName: "",
+          placeholder: "notes",
+          viewable: true,
+          disabled: false,
+          elementNumber: 1,
+          form: undefined,
+        });
+        pageDetails.forms = {};
+        pageDetails.fields = [passwordField, field];
+
+        expect(inlineMenuFieldQualificationService.isFieldForLoginForm(field, pageDetails)).toBe(
+          false,
+        );
+      });
+
       describe("an invalid username field", () => {
         ["username", "email"].forEach((autoCompleteType) => {
           it(`has a ${autoCompleteType} 'autoCompleteType' value when structured on a page with new password fields`, () => {

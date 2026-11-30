@@ -716,8 +716,8 @@ describe("AutofillService", () => {
       expect(autofillService["findUsernameField"]).toHaveBeenCalledWith(
         pageDetailsMock,
         passwordInputField,
-        true,
-        true,
+        false,
+        false,
         false,
       );
       expect(formData).toStrictEqual([
@@ -1187,9 +1187,7 @@ describe("AutofillService", () => {
 
       const autofillResult = await autofillService.doAutoFill(autofillOptions);
 
-      expect(totpService.getCode$).toHaveBeenCalledWith(
-        "otpauth://totp/GitHub?secret=SECRET",
-      );
+      expect(totpService.getCode$).toHaveBeenCalledWith("otpauth://totp/GitHub?secret=SECRET");
       expect(autofillResult).toEqual({
         outcome: AutofillOutcome.Filled,
         totp: "111222",
@@ -5589,7 +5587,7 @@ describe("AutofillService", () => {
         usernameField.readonly = true;
       });
 
-      it("returns null if the field cannot be readonly", () => {
+      it("returns the field when it is the visible text input before the password, even while readonly", () => {
         const result = autofillService["findUsernameField"](
           pageDetails,
           passwordField,
@@ -5598,7 +5596,8 @@ describe("AutofillService", () => {
           false,
         );
 
-        expect(result).toBe(null);
+        // Sites set readonly until the first click. The insert path clears it.
+        expect(result).toBe(usernameField);
       });
 
       it("returns the field if the field can be readonly", () => {
@@ -5620,7 +5619,7 @@ describe("AutofillService", () => {
         usernameField.type = "tel";
       });
 
-      it("returns null if the field cannot be without a form", () => {
+      it("returns the field when it is the visible text input before the password, even in another form", () => {
         const result = autofillService["findUsernameField"](
           pageDetails,
           passwordField,
@@ -5629,7 +5628,7 @@ describe("AutofillService", () => {
           false,
         );
 
-        expect(result).toBe(null);
+        expect(result).toBe(usernameField);
       });
 
       it("returns the field if the username field can be without a form", () => {
@@ -5701,6 +5700,35 @@ describe("AutofillService", () => {
       );
 
       expect(result).toBe(null);
+    });
+
+    it("returns a readonly text input with no username keyword that sits directly before the password", () => {
+      const accountField = createAutofillFieldMock({
+        opid: "account-field",
+        type: "text",
+        form: undefined,
+        htmlID: "input-with-guide",
+        htmlName: "",
+        placeholder: "<子用户名>@<主账号 ID> 或 <子用户名>@<主账号别名>",
+        autoCompleteType: "off",
+        readonly: true,
+        viewable: true,
+        elementNumber: 0,
+      });
+      passwordField.form = undefined;
+      passwordField.elementNumber = 1;
+      pageDetails.fields = [accountField, passwordField];
+      pageDetails.forms = {};
+
+      const result = autofillService["findUsernameField"](
+        pageDetails,
+        passwordField,
+        false,
+        false,
+        false,
+      );
+
+      expect(result).toBe(accountField);
     });
 
     it("returns the field in the same form whose attributes most closely describe a username, stopping early at that match", () => {

@@ -265,6 +265,122 @@ export function isNonLoginUsernameField(
   return anyFieldInFormMatches(field, pageDetails, AutoFillConstants.StrongNonLoginKeywords);
 }
 
+function fieldOrder(field: AutofillField, index: number): number {
+  return typeof field.elementNumber === "number" ? field.elementNumber : index;
+}
+
+function fieldsInDocumentOrder(pageDetails: AutofillPageDetails) {
+  return (pageDetails.fields ?? [])
+    .map((candidate, index) => ({ candidate, index, order: fieldOrder(candidate, index) }))
+    .sort((a, b) => a.order - b.order || a.index - b.index);
+}
+
+function sameField(left: AutofillField, right: AutofillField): boolean {
+  return left === right || (left.opid != null && left.opid === right.opid);
+}
+
+/**
+ * A visible text, email, or tel input that can hold a login name. TOTP boxes
+ * are skipped so a code field sitting between the name and the password does
+ * not take the name's place.
+ */
+function isVisibleLoginTextField(field: AutofillField): boolean {
+  if (field.viewable !== true || field.disabled) {
+    return false;
+  }
+  if (field.type !== "text" && field.type !== "email" && field.type !== "tel") {
+    return false;
+  }
+  if (field.autoCompleteType === "one-time-code") {
+    return false;
+  }
+  if (
+    fieldContainsKeyword(field, [
+      ...AutoFillConstants.TotpFieldNames,
+      ...AutoFillConstants.RecoveryCodeFieldNames,
+    ])
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function isVisibleLoginPasswordField(field: AutofillField): boolean {
+  if (field.viewable !== true || field.type !== "password") {
+    return false;
+  }
+  if (field.autoCompleteType === "new-password") {
+    return false;
+  }
+  return !fieldContainsKeyword(field, AutoFillConstants.AccountCreationFieldKeywords);
+}
+
+/**
+ * True when `field` is the closest visible text input before a login password.
+ *
+ * Login pages often leave the account box without `autocomplete`, without a
+ * shared `<form>`, and with a placeholder that keyword lists do not contain
+ * (for example `<子用户名>@<主账号 ID>`). The password box is still obvious.
+ * The text input directly above it is the account name.
+ */
+export function isNearestVisibleTextFieldBeforePassword(
+  field: AutofillField,
+  pageDetails: AutofillPageDetails,
+): boolean {
+  if (!isVisibleLoginTextField(field) || isNonLoginUsernameField(field, pageDetails)) {
+    return false;
+  }
+
+  const ordered = fieldsInDocumentOrder(pageDetails);
+  const fieldPos = ordered.findIndex((entry) => sameField(entry.candidate, field));
+  if (fieldPos < 0) {
+    return false;
+  }
+
+  let passwordPos = -1;
+  for (let i = fieldPos + 1; i < ordered.length; i++) {
+    if (isVisibleLoginPasswordField(ordered[i].candidate)) {
+      passwordPos = i;
+      break;
+    }
+  }
+  if (passwordPos < 0) {
+    return false;
+  }
+
+  for (let i = passwordPos - 1; i > fieldPos; i--) {
+    const between = ordered[i].candidate;
+    if (isVisibleLoginTextField(between) && !isNonLoginUsernameField(between, pageDetails)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * The visible text, email, or tel input that sits closest before `passwordField`.
+ * Readonly is ignored: some login pages keep the account box readonly until the
+ * first click, and the fill path clears that flag before writing.
+ */
+export function nearestVisibleTextFieldBeforePassword(
+  pageDetails: AutofillPageDetails,
+  passwordField: AutofillField,
+): AutofillField | null {
+  const ordered = fieldsInDocumentOrder(pageDetails);
+  const passwordPos = ordered.findIndex((entry) => sameField(entry.candidate, passwordField));
+  if (passwordPos < 0) {
+    return null;
+  }
+
+  for (let i = passwordPos - 1; i >= 0; i--) {
+    const candidate = ordered[i].candidate;
+    if (isVisibleLoginTextField(candidate) && !isNonLoginUsernameField(candidate, pageDetails)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
 /**
  * Tie-break for an ambiguously structured login input (lone username, no password).
  * Headings go through classifyHeadings; a closer login signal short-circuits.
