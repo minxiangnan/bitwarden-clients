@@ -440,7 +440,7 @@ export class VaultPopupListTableService {
             return;
           }
           await this.router.navigate(["/view-cipher"], {
-            queryParams: { cipherId: cipher.id, type: cipher.type },
+            queryParams: { cipherId: cipher.id, type: CipherViewLikeUtils.getType(cipher) },
           });
         } finally {
           // Ensure the timeout is always cleared
