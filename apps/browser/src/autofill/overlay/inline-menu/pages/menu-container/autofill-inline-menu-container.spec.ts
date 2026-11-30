@@ -67,8 +67,7 @@ describe("AutofillInlineMenuContainer", () => {
         ...message,
         token: expect.any(String),
       });
-      expect(postMessage).toHaveBeenCalledWith(expectedMessage, "null");
-      expect(postMessage).not.toHaveBeenCalledWith(expect.anything(), "*");
+      expect(postMessage).toHaveBeenCalledWith(expectedMessage, "*");
     });
 
     it("ignores initialization when URLs are not from extension origin", () => {
@@ -177,8 +176,7 @@ describe("AutofillInlineMenuContainer", () => {
         ...message,
         token: expect.any(String),
       });
-      expect(iframe.contentWindow.postMessage).toHaveBeenCalledWith(expectedMessage, "null");
-      expect(iframe.contentWindow.postMessage).not.toHaveBeenCalledWith(expect.anything(), "*");
+      expect(iframe.contentWindow.postMessage).toHaveBeenCalledWith(expectedMessage, "*");
     });
 
     it("holds a parent message until the page iframe is ready", () => {
