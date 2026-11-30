@@ -3138,7 +3138,25 @@
     "message": "Multiple"
   },
   "uriMatchDialogHint": {
-    "message": "Default follows the global setting. Each website is saved on its own."
+    "message": "Each website can use its own match, and each one is saved. Default (follow the global rule) uses Settings > Autofill > Default URI match detection. Current: $NAME$.",
+    "placeholders": {
+      "name": {
+        "content": "$1",
+        "example": "Host"
+      }
+    }
+  },
+  "uriMatchFollowsGlobal": {
+    "message": "Default (global: $NAME$)",
+    "placeholders": {
+      "name": {
+        "content": "$1",
+        "example": "Host"
+      }
+    }
+  },
+  "uriMatchMeanings": {
+    "message": "Base domain ignores the subdomain. Host includes the subdomain and port. Starts with matches the beginning. Exact requires the whole address. Regular expression uses a pattern. Never does not fill."
   },
   "exact": {
     "message": "Exact"

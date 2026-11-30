@@ -14,6 +14,7 @@ import { PopupHeaderComponent } from "../../platform/popup/layout/popup-header.c
 import { PopupPageComponent } from "../../platform/popup/layout/popup-page.component";
 
 import { GeneratorPreviewComponent } from "./generator-preview.component";
+import { UriMatchPreviewComponent } from "./uri-match-preview.component";
 
 const previewEntries: AuthenticatorEntryView[] = [
   {
@@ -129,6 +130,7 @@ function previewAuthenticator(): AuthenticatorService {
     AuthenticatorGroupsComponent,
     AuthenticatorListComponent,
     GeneratorPreviewComponent,
+    UriMatchPreviewComponent,
   ],
   providers: [{ provide: AuthenticatorService, useFactory: previewAuthenticator }],
   host: { class: "tw-block tw-h-full" },
