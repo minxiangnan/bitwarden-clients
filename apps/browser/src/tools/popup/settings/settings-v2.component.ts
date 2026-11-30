@@ -44,8 +44,6 @@ import {
   watchUpdateNotice,
 } from "../../../platform/update/extension-update-background";
 
-import { ExtensionUpdateDialogComponent } from "./extension-update-dialog/extension-update-dialog.component";
-
 @Component({
   templateUrl: "settings-v2.component.html",
   imports: [
@@ -133,12 +131,11 @@ export class SettingsV2Component implements OnInit {
     );
   }
 
+  protected openCheckUpdate(): void {
+    void this.router.navigate(["/check-update"]);
+  }
+
   protected openAbout(): void {
-    const notice = this.updateNotice();
-    if (notice != null) {
-      ExtensionUpdateDialogComponent.open(this.dialogService, notice);
-      return;
-    }
     void this.router.navigate(["/about"]);
   }
 

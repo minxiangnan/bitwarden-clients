@@ -170,27 +170,46 @@
         type="button"
         bit-item-content
         [truncate]="false"
+        data-testid="settings-check-update"
+        (click)="openCheckUpdate()"
+      >
+        <i slot="start" class="bwi bwi-refresh" aria-hidden="true"></i>
+        {{ "authenticatorCheckUpdate" | i18n }}
+        <span
+          slot="end"
+          class="tw-inline-flex tw-shrink-0 tw-items-center tw-gap-1.5 tw-whitespace-nowrap"
+        >
+          @if (updateNotice(); as current) {
+            <span data-zh-update-dot data-testid="settings-update-dot" aria-hidden="true"></span>
+            <span
+              class="tw-text-xs tw-font-semibold"
+              data-zh-update-version
+              data-testid="settings-update-version"
+            >
+              {{ "authenticatorNewVersion" | i18n }} {{ current.version }}
+            </span>
+          } @else {
+            <span
+              class="tw-text-xs tw-font-normal tw-text-muted"
+              data-testid="settings-update-version"
+            >
+              {{ releaseVersion }}
+            </span>
+          }
+        </span>
+        <i slot="end" class="bwi bwi-angle-right" aria-hidden="true"></i>
+      </button>
+    </bit-item>
+    <bit-item>
+      <button
+        type="button"
+        bit-item-content
+        [truncate]="false"
         data-testid="settings-about"
         (click)="openAbout()"
       >
         <i slot="start" class="bwi bwi-info-circle" aria-hidden="true"></i>
-        <span class="tw-inline-flex tw-items-center tw-gap-2">
-          {{ "about" | i18n }}
-          @if (updateNotice()) {
-            <span
-              class="tw-inline-block tw-size-1.5 tw-shrink-0 tw-rounded-full tw-bg-primary-600"
-              data-testid="settings-about-dot"
-              aria-hidden="true"
-            ></span>
-          }
-        </span>
-        <span slot="end" class="tw-text-xs tw-font-normal tw-text-muted">
-          @if (updateNotice(); as current) {
-            {{ "authenticatorNewVersion" | i18n }} {{ current.version }}
-          } @else {
-            {{ releaseVersion }}
-          }
-        </span>
+        {{ "about" | i18n }}
         <i slot="end" class="bwi bwi-angle-right" aria-hidden="true"></i>
       </button>
     </bit-item>

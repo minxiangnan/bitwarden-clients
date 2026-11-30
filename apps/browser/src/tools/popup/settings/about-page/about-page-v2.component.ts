@@ -1,7 +1,4 @@
-import { CommonModule } from "@angular/common";
-import { Component, signal } from "@angular/core";
-import { toSignal } from "@angular/core/rxjs-interop";
-import { RouterModule } from "@angular/router";
+import { Component } from "@angular/core";
 import { firstValueFrom } from "rxjs";
 
 import { DeviceType } from "@bitwarden/common/enums";
@@ -16,10 +13,6 @@ import { PopOutComponent } from "../../../../platform/popup/components/pop-out.c
 import { PopupHeaderComponent } from "../../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../../platform/popup/layout/popup-page.component";
 import { AUTHENTICATOR_RELEASE_VERSION } from "../../../../platform/update/extension-update";
-import {
-  checkForExtensionUpdate,
-  watchUpdateNotice,
-} from "../../../../platform/update/extension-update-background";
 import { AboutDialogComponent } from "../about-dialog/about-dialog.component";
 
 const RateUrls = {
@@ -42,40 +35,16 @@ const RateUrls = {
 // eslint-disable-next-line @angular-eslint/prefer-on-push-component-change-detection
 @Component({
   templateUrl: "about-page-v2.component.html",
-  imports: [
-    CommonModule,
-    RouterModule,
-    PopupPageComponent,
-    PopupHeaderComponent,
-    PopOutComponent,
-    ItemModule,
-    I18nPipe,
-  ],
+  imports: [PopupPageComponent, PopupHeaderComponent, PopOutComponent, ItemModule, I18nPipe],
 })
 export class AboutPageV2Component {
   protected readonly releaseVersion = AUTHENTICATOR_RELEASE_VERSION;
-  protected readonly notice = toSignal(watchUpdateNotice(), { initialValue: null });
-  protected readonly checking = signal(false);
-  protected readonly checked = signal(false);
-  protected readonly failed = signal(false);
 
   constructor(
     private dialogService: DialogService,
     private environmentService: EnvironmentService,
     private platformUtilsService: PlatformUtilsService,
   ) {}
-
-  async checkForUpdate(): Promise<void> {
-    if (this.checking()) {
-      return;
-    }
-    this.checking.set(true);
-    this.failed.set(false);
-    const result = await checkForExtensionUpdate({ force: true });
-    this.checking.set(false);
-    this.checked.set(true);
-    this.failed.set(!result.ok);
-  }
 
   about() {
     this.dialogService.open(AboutDialogComponent, {

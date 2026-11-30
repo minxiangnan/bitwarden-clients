@@ -209,6 +209,11 @@ export class DesignPreviewComponent {
     },
   ];
 
+  protected showBack(): boolean {
+    const screen = this.screen();
+    return screen === "check-update" || screen === "check-update-new" || screen === "about";
+  }
+
   protected title(): string {
     const titles: Record<string, string> = {
       login: "登录",
@@ -218,6 +223,9 @@ export class DesignPreviewComponent {
       edit: "编辑",
       generator: "生成器",
       settings: "设置",
+      "settings-update": "设置",
+      "check-update": "检查更新",
+      "check-update-new": "检查更新",
       about: "关于",
       security: "账户安全",
       autofill: "自动填充",
@@ -240,6 +248,9 @@ export class DesignPreviewComponent {
     }
     if (
       screen === "settings" ||
+      screen === "settings-update" ||
+      screen === "check-update" ||
+      screen === "check-update-new" ||
       screen === "about" ||
       screen === "security" ||
       screen === "autofill"

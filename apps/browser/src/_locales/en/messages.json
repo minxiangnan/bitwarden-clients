@@ -9712,6 +9712,12 @@
   "authenticatorCheckUpdate": {
     "message": "Check for updates"
   },
+  "authenticatorCheckNow": {
+    "message": "Check now"
+  },
+  "authenticatorCurrentVersion": {
+    "message": "Current version"
+  },
   "authenticatorCheckingUpdate": {
     "message": "Checking…"
   },
