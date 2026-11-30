@@ -1,7 +1,8 @@
-import { Injectable } from "@angular/core";
+import { Injectable, Optional } from "@angular/core";
 import { Router } from "@angular/router";
 import { firstValueFrom } from "rxjs";
 
+import { AutofillSettingsServiceAbstraction } from "@bitwarden/common/autofill/services/autofill-settings.service";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
 import { ToastService } from "@bitwarden/components";
@@ -26,6 +27,7 @@ export class BrowserLoginTotpLinkService implements LoginTotpLinkService {
     private platformUtils: PlatformUtilsService,
     private toast: ToastService,
     private i18n: I18nService,
+    @Optional() private autofillSettings?: AutofillSettingsServiceAbstraction,
   ) {}
 
   card(
@@ -78,7 +80,9 @@ export class BrowserLoginTotpLinkService implements LoginTotpLinkService {
   }
 
   async copy(code: string): Promise<void> {
-    const clearMs = clipboardClearMs();
+    const clearMs = this.autofillSettings
+      ? clipboardClearMs(await firstValueFrom(this.autofillSettings.clearClipboardDelay$))
+      : undefined;
     this.platformUtils.copyToClipboard(code, clearMs ? { clearMs } : undefined);
     this.toast.showToast({
       variant: "success",
