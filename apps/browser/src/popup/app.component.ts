@@ -61,7 +61,9 @@ import BrowserPopupUtils from "../platform/browser/browser-popup-utils";
 import { PopupCompactModeService } from "../platform/popup/layout/popup-compact-mode.service";
 import { PopupSizeService } from "../platform/popup/layout/popup-size.service";
 import { initPopupClosedListener } from "../platform/services/popup-view-cache-background.service";
+import { AUTHENTICATOR_RELEASE_VERSION } from "../platform/update/extension-update";
 import { checkForExtensionUpdate } from "../platform/update/extension-update-background";
+import { consumeAppliedUpdate } from "../platform/update/extension-update-host";
 
 import { routerTransition } from "./app-routing.animations";
 
@@ -138,6 +140,18 @@ export class AppComponent implements OnInit, OnDestroy {
     // Stored result drives the settings row and the tab dot. A check inside
     // the six hour window reads storage and does not call GitHub again.
     void checkForExtensionUpdate().catch((): void => undefined);
+    void consumeAppliedUpdate(AUTHENTICATOR_RELEASE_VERSION)
+      .then((version) => {
+        if (version == null) {
+          return;
+        }
+        this.toastService.showToast({
+          variant: "success",
+          title: null,
+          message: this.i18nService.t("authenticatorUpdateApplied", version),
+        });
+      })
+      .catch((): void => undefined);
 
     this.compactModeService.init();
     await this.popupSizeService.setHeight();

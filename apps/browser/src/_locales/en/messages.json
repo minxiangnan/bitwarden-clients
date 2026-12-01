@@ -9835,7 +9835,37 @@
     "message": "Update"
   },
   "authenticatorUpdateHint": {
-    "message": "Unzip over the original folder, then refresh the extension on the extensions page."
+    "message": "Confirm to install in place and reload."
+  },
+  "authenticatorUpdateHelperMissing": {
+    "message": "The local helper is not installed. Install it once, then this button updates automatically."
+  },
+  "authenticatorUpdateHelperLink": {
+    "message": "Download helper"
+  },
+  "authenticatorUpdateHelperReady": {
+    "message": "Local helper is connected"
+  },
+  "authenticatorUpdateNeedsPath": {
+    "message": "Run the install script again and choose the extension folder."
+  },
+  "authenticatorUpdateInstalling": {
+    "message": "Downloading and installing…"
+  },
+  "authenticatorUpdateRolledBack": {
+    "message": "The update did not finish. The current version was restored."
+  },
+  "authenticatorUpdateConnecting": {
+    "message": "Connecting to the helper…"
+  },
+  "authenticatorUpdateApplied": {
+    "message": "Updated to $VERSION$",
+    "placeholders": {
+      "version": {
+        "content": "$1",
+        "example": "1.3.31"
+      }
+    }
   },
   "authenticatorSortIssuer": {
     "message": "By issuer"

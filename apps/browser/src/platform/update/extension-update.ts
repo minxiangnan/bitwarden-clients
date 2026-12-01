@@ -3,7 +3,7 @@
  * 2026.11.N line so Chrome treats each build as newer; this string is what we
  * compare with GitHub tags `v-zh-authenticator-X.Y.Z`.
  */
-export const AUTHENTICATOR_RELEASE_VERSION = "1.3.29";
+export const AUTHENTICATOR_RELEASE_VERSION = "1.3.30";
 
 /**
  * GitHub releases API. Chrome MV3 host_permissions already includes every
@@ -13,9 +13,17 @@ export const AUTHENTICATOR_RELEASE_VERSION = "1.3.29";
 export const RELEASES_URL = "https://api.github.com/repos/minxiangnan/bitwarden-clients/releases";
 
 export const UPDATE_STEPS =
-  "更新步骤：点「下载新版」保存 zip，解压覆盖到同一文件夹并点刷新。不要解压到新文件夹再点「加载已解压的扩展程序」。扩展不会自动下载或安装。";
+  "点「立即更新」并确认后，本地小助手会下载对应浏览器的安装包，校验后覆盖原文件夹并重新加载。请先安装一次本地小助手。不要解压到新文件夹。";
 
 export const UPDATE_STORAGE_KEY = "zhAuthenticatorUpdate";
+
+export const APPLIED_UPDATE_KEY = "zhAuthenticatorAppliedUpdate";
+
+/** Native messaging host installed by install-helper.sh / install-helper.ps1. */
+export const HELPER_HOST_NAME = "com.minxiangnan.zhauthenticator";
+
+export const HELPER_INSTALL_URL =
+  "https://github.com/minxiangnan/bitwarden-clients/releases/latest";
 
 export const UPDATE_CHECK_ALARM = "zh-authenticator-update-check";
 

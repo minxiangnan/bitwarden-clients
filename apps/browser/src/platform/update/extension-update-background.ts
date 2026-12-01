@@ -299,7 +299,7 @@ export async function checkForExtensionUpdate(deps: UpdateDeps = {}): Promise<Up
     return {
       ok: true,
       statusText: notice
-        ? `发现新版本 ${notice.version}。解压覆盖到同一文件夹并点刷新。`
+        ? `发现新版本 ${notice.version}。点立即更新即可自动安装。`
         : `已是最新版本 ${currentVersion}`,
       noticeVersion: notice?.version ?? null,
       notice,
@@ -416,7 +416,7 @@ function cachedUpdateResult(
   return {
     ok: true,
     statusText: notice
-      ? `发现新版本 ${notice.version}。解压覆盖到同一文件夹并点刷新。`
+      ? `发现新版本 ${notice.version}。点立即更新即可自动安装。`
       : `已是最新版本 ${currentVersion}`,
     noticeVersion: notice?.version ?? null,
     notice,

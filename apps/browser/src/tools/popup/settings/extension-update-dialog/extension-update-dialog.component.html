@@ -1,12 +1,39 @@
 <bit-dialog dialogSize="small" [title]="title">
   <div bitDialogContent class="tw-flex tw-flex-col tw-gap-3" data-testid="extension-update-dialog">
-    @if (notice.notes) {
-      <p class="tw-m-0 tw-text-sm tw-leading-5 tw-text-main">{{ notice.notes }}</p>
-    }
-    @if (hint()) {
-      <p class="tw-m-0 tw-text-xs tw-leading-4 tw-text-muted" data-testid="extension-update-hint">
-        {{ "authenticatorUpdateHint" | i18n }}
-      </p>
+    @switch (phase()) {
+      @case ("missing") {
+        <p class="tw-m-0 tw-text-sm tw-leading-5" data-testid="extension-update-helper-missing">
+          {{ "authenticatorUpdateHelperMissing" | i18n }}
+        </p>
+      }
+      @case ("needs-path") {
+        <p class="tw-m-0 tw-text-sm tw-leading-5" data-testid="extension-update-helper-path">
+          {{ "authenticatorUpdateNeedsPath" | i18n }}
+        </p>
+      }
+      @case ("working") {
+        <p class="tw-m-0 tw-text-sm" data-testid="extension-update-installing">
+          {{ "authenticatorUpdateInstalling" | i18n }}
+        </p>
+      }
+      @case ("failed") {
+        <p class="tw-m-0 tw-text-sm" role="alert" data-testid="extension-update-failed">
+          {{ "authenticatorUpdateRolledBack" | i18n }}
+        </p>
+      }
+      @case ("checking") {
+        <p class="tw-m-0 tw-text-sm tw-text-muted">{{ "authenticatorUpdateConnecting" | i18n }}</p>
+      }
+      @default {
+        @if (notice.notes) {
+          <div data-zh-update-notes data-testid="extension-update-notes" tabindex="0">
+            {{ notice.notes }}
+          </div>
+        }
+        <p class="tw-m-0 tw-text-xs tw-leading-4 tw-text-muted">
+          {{ "authenticatorUpdateHint" | i18n }}
+        </p>
+      }
     }
   </div>
   <ng-container bitDialogFooter>
@@ -19,15 +46,28 @@
     >
       {{ "later" | i18n }}
     </button>
-    <button
-      type="button"
-      bitButton
-      buttonType="primary"
-      (click)="download()"
-      [disabled]="downloading()"
-      data-testid="extension-update-download"
-    >
-      {{ "authenticatorUpdateNow" | i18n }}
-    </button>
+    @if (phase() === "missing") {
+      <a
+        bitButton
+        buttonType="primary"
+        slot="end"
+        [href]="helperUrl"
+        (click)="openHelper($event)"
+        data-testid="extension-update-helper-link"
+      >
+        {{ "authenticatorUpdateHelperLink" | i18n }}
+      </a>
+    } @else if (phase() === "ready") {
+      <button
+        type="button"
+        bitButton
+        buttonType="primary"
+        slot="end"
+        (click)="install()"
+        data-testid="extension-update-install"
+      >
+        {{ "authenticatorUpdateDownload" | i18n }}
+      </button>
+    }
   </ng-container>
 </bit-dialog>

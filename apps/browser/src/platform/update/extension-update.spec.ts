@@ -120,7 +120,7 @@ describe("extension update selection", () => {
     expect(isNewerVersion("1.3.8", "1.3.7")).toBe(true);
     expect(isNewerVersion("1.3.9", "1.3.8")).toBe(true);
     expect(isNewerVersion("1.3.8", "1.3.9")).toBe(false);
-    expect(AUTHENTICATOR_RELEASE_VERSION).toBe("1.3.29");
+    expect(AUTHENTICATOR_RELEASE_VERSION).toBe("1.3.30");
     expect(isNewerVersion("1.1.8", "1.1.9")).toBe(false);
   });
 
@@ -168,9 +168,9 @@ describe("extension update selection", () => {
     expect(TERRACOTTA.toLowerCase()).not.toBe("#000000");
   });
 
-  it("tells the user to overwrite the same folder and refresh, without an automatic download", () => {
-    expect(UPDATE_STEPS).toContain("解压覆盖到同一文件夹并点刷新");
+  it("tells the user the helper overwrites the same folder", () => {
+    expect(UPDATE_STEPS).toContain("本地小助手");
     expect(UPDATE_STEPS).toContain("不要解压到新文件夹");
-    expect(UPDATE_STEPS).toContain("不会自动下载或安装");
+    expect(UPDATE_STEPS).not.toContain("不会自动下载或安装");
   });
 });
