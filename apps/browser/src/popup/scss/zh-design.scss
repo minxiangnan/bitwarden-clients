@@ -1161,6 +1161,22 @@ bit-bottom-navigation [data-testid="settings-update-dot"] {
   font-size: 16px;
 }
 
+[data-zh-update-helper] {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--zh-line);
+  border-radius: 12px;
+  background: var(--zh-surface);
+  color: var(--zh-ink);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+[data-zh-update-helper] a {
+  color: var(--zh-primary);
+  font-weight: 600;
+}
+
 [data-zh-update-error] {
   padding: 12px 14px;
   border: 1px solid var(--zh-line);

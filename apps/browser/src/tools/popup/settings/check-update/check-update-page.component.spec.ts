@@ -5,10 +5,10 @@ import { of } from "rxjs";
 
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
+import { DialogService } from "@bitwarden/components";
 import { GlobalStateProvider } from "@bitwarden/state";
 import { FakeGlobalStateProvider } from "@bitwarden/state-test-utils";
 
-import { BrowserApi } from "../../../../platform/browser/browser-api";
 import { AUTHENTICATOR_RELEASE_VERSION } from "../../../../platform/update/extension-update";
 import {
   checkForExtensionUpdate,
@@ -23,7 +23,10 @@ jest.mock("../../../../platform/update/extension-update-background", () => ({
 }));
 
 describe("CheckUpdatePageComponent", () => {
+  const dialogService = { open: jest.fn() };
+
   beforeEach(() => {
+    dialogService.open.mockReset();
     (checkForExtensionUpdate as jest.Mock).mockResolvedValue({
       ok: true,
       statusText: "",
@@ -36,7 +39,11 @@ describe("CheckUpdatePageComponent", () => {
         { provide: I18nService, useValue: { t: (key: string) => key } },
         { provide: GlobalStateProvider, useValue: new FakeGlobalStateProvider() },
         { provide: PlatformUtilsService, useValue: mock<PlatformUtilsService>() },
+        { provide: DialogService, useValue: dialogService },
       ],
+    });
+    TestBed.overrideComponent(CheckUpdatePageComponent, {
+      add: { providers: [{ provide: DialogService, useValue: dialogService }] },
     });
   });
 
@@ -124,12 +131,11 @@ describe("CheckUpdatePageComponent", () => {
     expect(text).toContain(AUTHENTICATOR_RELEASE_VERSION);
     expect(text).toContain("1.3.14");
     expect(text).not.toContain("authenticatorUpToDate");
-    const link = fixture.nativeElement.querySelector(
-      "[data-testid=check-update-download]",
-    ) as HTMLAnchorElement;
-    expect(link.getAttribute("href")).toBe(
-      "https://example.test/releases/tag/v-zh-authenticator-1.3.14",
-    );
+    const button = fixture.nativeElement.querySelector(
+      "[data-testid=check-update-install]",
+    ) as HTMLButtonElement;
+    button.click();
+    expect(dialogService.open).toHaveBeenCalled();
   });
 
   it("shows the newer release and links the download to that release page", () => {
@@ -151,32 +157,33 @@ describe("CheckUpdatePageComponent", () => {
     expect(text).toContain("1.4.0");
     expect(text).toContain("短说明");
     const footer = fixture.nativeElement.querySelector("popup-footer");
-    const link = footer.querySelector("[data-testid=check-update-download]") as HTMLAnchorElement;
+    const button = footer.querySelector("[data-testid=check-update-install]") as HTMLButtonElement;
     const notes = fixture.nativeElement.querySelector("[data-zh-update-notes]");
     expect(notes.textContent).toContain("短说明");
     expect(footer.querySelector("[data-testid=check-update-later]")).not.toBeNull();
-    expect(link.getAttribute("href")).toBe(
-      "https://example.test/releases/tag/v-zh-authenticator-1.4.0",
-    );
+    button.click();
+    expect(dialogService.open).toHaveBeenCalled();
   });
 
-  it("opens the release page for this browser's zip", async () => {
-    const open = jest.spyOn(BrowserApi, "createNewTab").mockResolvedValue(undefined as never);
+  it("opens the confirm dialog instead of a download", () => {
     (watchUpdateNotice as jest.Mock).mockReturnValue(
       of({
         version: "1.4.0",
-        notes: "",
+        notes: "短说明",
         downloadUrl: "https://example.test/chrome.zip",
         releaseUrl: "https://example.test/releases/tag/v-zh-authenticator-1.4.0",
       }),
     );
     const fixture = TestBed.createComponent(CheckUpdatePageComponent);
     fixture.detectChanges();
-    const link = fixture.nativeElement.querySelector(
-      "[data-testid=check-update-download]",
-    ) as HTMLAnchorElement;
-    link.click();
-    await fixture.whenStable();
-    expect(open).toHaveBeenCalledWith("https://example.test/releases/tag/v-zh-authenticator-1.4.0");
+    (
+      fixture.nativeElement.querySelector("[data-testid=check-update-install]") as HTMLButtonElement
+    ).click();
+    expect(dialogService.open).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        data: expect.objectContaining({ version: "1.4.0", notes: "短说明" }),
+      }),
+    );
   });
 });

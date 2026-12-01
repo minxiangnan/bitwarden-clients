@@ -2,7 +2,7 @@
   "manifest_version": 2,
   "name": "Bitwarden 验证器版",
   "short_name": "验证器版",
-  "version": "2026.11.30.20",
+  "version": "2026.12.1.1",
   "description": "自建密码库和验证器，数据保存在你的服务器上。",
   "default_locale": "zh_CN",
   "author": "Bitwarden Inc.",
@@ -58,7 +58,8 @@
     "webRequest",
     "webRequestBlocking",
     "notifications",
-    "downloads"
+    "downloads",
+    "nativeMessaging"
   ],
   "__safari__permissions": [
     "<all_urls>",
@@ -76,8 +77,8 @@
     "webRequest",
     "webRequestBlocking"
   ],
-  "optional_permissions": ["nativeMessaging", "privacy"],
-  "__firefox__optional_permissions": ["nativeMessaging", "privacy"],
+  "optional_permissions": ["privacy"],
+  "__firefox__optional_permissions": ["privacy"],
   "__safari__optional_permissions": null,
   "content_security_policy": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
   "sandbox": {

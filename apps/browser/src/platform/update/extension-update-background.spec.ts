@@ -66,7 +66,7 @@ describe("extension update background", () => {
 
     expect(result).toEqual({
       ok: true,
-      statusText: "发现新版本 1.2.0。解压覆盖到同一文件夹并点刷新。",
+      statusText: "发现新版本 1.2.0。点立即更新即可自动安装。",
       noticeVersion: "1.2.0",
       notice: expect.objectContaining({ version: "1.2.0" }),
       failure: null,

@@ -28,6 +28,7 @@
         </div>
       }
       <p class="tw-m-0 tw-text-xs tw-text-muted">{{ "authenticatorUpdateHint" | i18n }}</p>
+      <ng-container *ngTemplateOutlet="helperState"></ng-container>
     } @else {
       <div data-testid="check-update-current" data-zh-update-versions>
         <div>
@@ -37,8 +38,38 @@
           <p class="tw-mb-0 tw-mt-1 tw-text-xs tw-text-muted">{{ releaseVersion }}</p>
         </div>
       </div>
+      <ng-container *ngTemplateOutlet="helperState"></ng-container>
     }
   </div>
+
+  <ng-template #helperState>
+    @switch (helper()) {
+      @case ("ready") {
+        <p data-zh-update-helper data-testid="check-update-helper">
+          {{ "authenticatorUpdateHelperReady" | i18n }}
+        </p>
+      }
+      @case ("needs-path") {
+        <p data-zh-update-helper data-testid="check-update-helper">
+          {{ "authenticatorUpdateNeedsPath" | i18n }}
+        </p>
+      }
+      @case ("missing") {
+        <p data-zh-update-helper data-testid="check-update-helper">
+          {{ "authenticatorUpdateHelperMissing" | i18n }}
+          <a
+            data-testid="check-update-helper-link"
+            [href]="helperUrl"
+            target="_blank"
+            rel="noreferrer"
+            (click)="openRelease($event, helperUrl)"
+          >
+            {{ "authenticatorUpdateHelperLink" | i18n }}
+          </a>
+        </p>
+      }
+    }
+  </ng-template>
 
   <popup-footer slot="footer">
     @if (shown(); as current) {
@@ -51,18 +82,16 @@
       >
         {{ "authenticatorUpdateLater" | i18n }}
       </button>
-      <a
+      <button
         bitButton
+        type="button"
         buttonType="primary"
         slot="end"
-        data-testid="check-update-download"
-        [href]="current.releaseUrl"
-        target="_blank"
-        rel="noreferrer"
-        (click)="openRelease($event, current.releaseUrl)"
+        data-testid="check-update-install"
+        (click)="confirmUpdate(current)"
       >
         {{ "authenticatorUpdateDownload" | i18n }}
-      </a>
+      </button>
     } @else {
       <button
         bitButton
