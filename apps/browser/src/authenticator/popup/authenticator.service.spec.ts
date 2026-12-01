@@ -9,6 +9,7 @@ import { LogService } from "@bitwarden/common/platform/abstractions/log.service"
 import { StateProvider } from "@bitwarden/common/platform/state";
 import { UserId } from "@bitwarden/common/types/guid";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
+import { CipherType } from "@bitwarden/common/vault/enums/cipher-type";
 import { FieldType } from "@bitwarden/common/vault/enums/field-type.enum";
 import { TOTP_ORDER_FIELD } from "@bitwarden/common/vault/utils/totp-order-field";
 import { KeyService } from "@bitwarden/key-management";
@@ -547,6 +548,96 @@ describe("AuthenticatorService", () => {
     expect(stored).toContain('"zh.totp.order":"1500"');
     expect(stored).toContain('"custom.flag":true');
     expect(service["stateSubject"].value.entries.some((entry) => entry.id === "cat")).toBe(true);
+  });
+
+  it("stores a create-and-link note on a hidden row and shows it on the login", async () => {
+    const service = createService();
+    const otpauth = "otpauth://totp/E2E:ada?secret=JBSWY3DPEHPK3PXP&issuer=E2E";
+    let loginTotp = "";
+    let created: Record<string, unknown> | null = null;
+    cipherService.get.mockResolvedValue({ id: "c1" } as never);
+    cipherService.decrypt.mockImplementation((async () => ({
+      id: "c1",
+      name: "GitHub",
+      type: CipherType.Login,
+      login: { username: "ada", totp: loginTotp },
+    })) as never);
+    cipherService.updateWithServer.mockImplementation((async (view: { login: { totp: string } }) => {
+      loginTotp = view.login.totp;
+      return { ...view, revisionDate: new Date("2026-12-01T00:00:00Z") };
+    }) as never);
+    cipherService.getAllDecrypted.mockImplementation((async () => {
+      const rows: Array<{
+        id: string;
+        name: string;
+        type: typeof CipherType.Login;
+        deletedDate: Date | null;
+        login: { username: string; totp: string };
+      }> = loginTotp
+        ? [
+            {
+              id: "c1",
+              name: "GitHub",
+              type: CipherType.Login,
+              deletedDate: null,
+              login: { username: "ada", totp: loginTotp },
+            },
+          ]
+        : [];
+      return rows;
+    }) as never);
+    api.create.mockImplementation((async (body: Record<string, unknown>) => {
+      created = {
+        id: "shadow-1",
+        revisionDate: "r1",
+        creationDate: "",
+        object: "authenticatorEntry",
+        favorite: false,
+        sortOrder: 1,
+        algorithm: "SHA1",
+        digits: 6,
+        period: 30,
+        issuer: null,
+        ...body,
+      };
+      return created;
+    }) as never);
+    api.list.mockImplementation((async () => (created ? [created] : [])) as never);
+
+    await service.setLoginTotp("c1", otpauth, "备用机");
+
+    const stored = String(api.create.mock.calls[0][0].notes).replace(/^enc:/, "");
+    expect(stored.startsWith("备用机")).toBe(true);
+    expect(stored).toContain('"zh.totp.login":"c1"');
+    const shown = service["stateSubject"].value.entries.find(
+      (entry) => entry.loginCipherId === "c1",
+    );
+    expect(shown?.notes).toBe("备用机");
+    expect(service["stateSubject"].value.entries.some((entry) => entry.id === "shadow-1")).toBe(
+      false,
+    );
+  });
+
+  it("does not create an authenticator row when create-and-link has no note", async () => {
+    const service = createService();
+    cipherService.get.mockResolvedValue({ id: "c1" } as never);
+    cipherService.decrypt.mockResolvedValue({
+      id: "c1",
+      name: "GitHub",
+      type: CipherType.Login,
+      login: { username: "ada", totp: "" },
+    } as never);
+    cipherService.updateWithServer.mockImplementation((async (view: { login: { totp: string } }) =>
+      view) as never);
+    cipherService.getAllDecrypted.mockResolvedValue([]);
+    api.list.mockResolvedValue([]);
+
+    await service.setLoginTotp(
+      "c1",
+      "otpauth://totp/E2E:ada?secret=JBSWY3DPEHPK3PXP&issuer=E2E",
+    );
+
+    expect(api.create).not.toHaveBeenCalled();
   });
 });
 

@@ -1,6 +1,6 @@
 import { Injectable, Optional } from "@angular/core";
 import { Router } from "@angular/router";
-import { firstValueFrom } from "rxjs";
+import { firstValueFrom, map, Observable } from "rxjs";
 
 import { AutofillSettingsServiceAbstraction } from "@bitwarden/common/autofill/services/autofill-settings.service";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
@@ -34,7 +34,20 @@ export class BrowserLoginTotpLinkService implements LoginTotpLinkService {
     totp: string,
     fallback: { username: string; siteName: string; cipherId: string | null },
   ): LoginTotpCard {
-    return describeLoginTotp(totp, fallback);
+    const described = describeLoginTotp(totp, fallback);
+    if (!described.linked) {
+      return described;
+    }
+    return {
+      ...described,
+      notes: notesForCipher(this.authenticator.currentEntries(), fallback.cipherId),
+    };
+  }
+
+  notesFor(cipherId: string | null): Observable<string> {
+    return this.authenticator.state$.pipe(
+      map((state) => notesForCipher(state.entries, cipherId)),
+    );
   }
 
   async search(
@@ -63,8 +76,8 @@ export class BrowserLoginTotpLinkService implements LoginTotpLinkService {
     return createLinkedTotp(input, username, siteName);
   }
 
-  async apply(otpauth: string, cipherId: string): Promise<Date | null> {
-    return await this.authenticator.setLoginTotp(cipherId, otpauth);
+  async apply(otpauth: string, cipherId: string, notes?: string): Promise<Date | null> {
+    return await this.authenticator.setLoginTotp(cipherId, otpauth, notes);
   }
 
   async detach(
@@ -90,6 +103,16 @@ export class BrowserLoginTotpLinkService implements LoginTotpLinkService {
       message: this.i18n.t("linkAuthenticatorCopied"),
     });
   }
+}
+
+function notesForCipher(
+  entries: readonly AuthenticatorEntryView[],
+  cipherId: string | null,
+): string {
+  if (!cipherId) {
+    return "";
+  }
+  return entries.find((entry) => entry.loginCipherId === cipherId)?.notes ?? "";
 }
 
 function toCandidate(entry: AuthenticatorEntryView): TotpLinkCandidate {

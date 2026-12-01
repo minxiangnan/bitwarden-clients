@@ -57,6 +57,8 @@ export type LoginTotpCard =
       digits: number;
       /** Value already stored on the login. Code generation uses this. */
       source: string;
+      /** Visible note. Empty until the browser service overlays the stored note. */
+      notes: string;
     };
 
 export type LinkStampPlan = {
@@ -177,6 +179,7 @@ export function describeLoginTotp(
     algorithm: material.algorithm,
     digits: material.digits,
     source: totp.trim(),
+    notes: "",
   };
 }
 
@@ -408,7 +411,7 @@ function shadowDonor(
   }
   const key = secretKey(secret);
   const sameSecret = donors
-    .filter((entry) => secretKey(entry.secret) === key)
+    .filter((entry) => secretKey(entry.secret) === key && linkedCipherId(entry) == null)
     .sort((left, right) => {
       if (left.revisionDate !== right.revisionDate) {
         return left.revisionDate < right.revisionDate ? 1 : -1;

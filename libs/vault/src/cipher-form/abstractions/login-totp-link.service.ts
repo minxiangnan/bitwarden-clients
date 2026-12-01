@@ -1,3 +1,5 @@
+import { Observable } from "rxjs";
+
 /**
  * Browser-only bridge between a login's `login.totp` and the authenticator tab.
  * Other clients leave it unprovided and keep the plain secret field.
@@ -14,6 +16,7 @@ export type LoginTotpCard =
       algorithm: string;
       digits: number;
       source: string;
+      notes: string;
     };
 
 export type TotpLinkCandidate = {
@@ -56,9 +59,13 @@ export abstract class LoginTotpLinkService {
 
   /**
    * Writes `login.totp` now so the authenticator tab updates before the form is saved.
+   * `notes`, when passed, is stored on the authenticator entry. Omit it to leave notes alone.
    * Returns the cipher revision the server stored, so the open form can save other fields.
    */
-  abstract apply(otpauth: string, cipherId: string): Promise<Date | null>;
+  abstract apply(otpauth: string, cipherId: string, notes?: string): Promise<Date | null>;
+
+  /** Notes of the authenticator row linked to this login. Empty when there is no note. */
+  abstract notesFor(cipherId: string | null): Observable<string>;
 
   /** Keeps the authenticator entry and clears the login secret. Returns the new cipher revision. */
   abstract detach(
