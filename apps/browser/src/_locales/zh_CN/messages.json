@@ -7213,6 +7213,9 @@
   "linkAuthenticatorScan": {
     "message": "扫描二维码"
   },
+  "linkAuthenticatorNotesPlaceholder": {
+    "message": "备注（可选）"
+  },
   "autofillOptions": {
     "message": "自动填充选项"
   },

@@ -133,6 +133,9 @@ export class LoginAuthenticatorLinkComponent {
   protected readonly query = signal("");
   protected readonly candidates = signal<TotpLinkCandidate[]>([]);
   protected readonly draft = signal("");
+  protected readonly draftNotes = signal("");
+  protected readonly linkedNotes = signal("");
+  private linkedNotesDirty = false;
   protected readonly busy = signal(false);
   private readonly totp = signal("");
   protected readonly code = signal("");
@@ -146,6 +149,19 @@ export class LoginAuthenticatorLinkComponent {
       const sub = control.valueChanges
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe((value) => this.totp.set(value ?? ""));
+      onCleanup(() => sub.unsubscribe());
+    });
+
+    effect((onCleanup) => {
+      const cipherId = this.cipherId();
+      const sub = this.link
+        .notesFor(cipherId)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe((notes) => {
+          if (!this.linkedNotesDirty) {
+            this.linkedNotes.set(notes);
+          }
+        });
       onCleanup(() => sub.unsubscribe());
     });
 
@@ -195,6 +211,15 @@ export class LoginAuthenticatorLinkComponent {
     this.draft.set(event.target instanceof HTMLTextAreaElement ? event.target.value : "");
   }
 
+  protected onDraftNotes(event: Event): void {
+    this.draftNotes.set(event.target instanceof HTMLTextAreaElement ? event.target.value : "");
+  }
+
+  protected onLinkedNotes(event: Event): void {
+    this.linkedNotesDirty = true;
+    this.linkedNotes.set(event.target instanceof HTMLTextAreaElement ? event.target.value : "");
+  }
+
   protected async openPicker(): Promise<void> {
     this.mode.set("pick");
     await this.reload();
@@ -203,6 +228,7 @@ export class LoginAuthenticatorLinkComponent {
   protected openCreate(): void {
     this.mode.set("create");
     this.draft.set("");
+    this.draftNotes.set("");
   }
 
   protected closePanel(): void {
@@ -241,14 +267,44 @@ export class LoginAuthenticatorLinkComponent {
       });
       return;
     }
-    void this.commit(result.otpauth);
+    void this.commit(result.otpauth, this.draftNotes());
+  }
+
+  protected async saveLinkedNotes(): Promise<void> {
+    const card = this.card();
+    if (!card.linked || this.disabled() || this.busy()) {
+      return;
+    }
+    const notes = this.linkedNotes().trim();
+    if (notes === card.notes.trim()) {
+      this.linkedNotesDirty = false;
+      return;
+    }
+    const cipherId = this.cipherId();
+    if (!cipherId) {
+      return;
+    }
+    this.busy.set(true);
+    try {
+      this.rememberRevision(await this.link.apply(card.source, cipherId, notes));
+      this.linkedNotesDirty = false;
+      this.linkedNotes.set(notes);
+    } catch (error) {
+      this.toast.showToast({
+        variant: "error",
+        title: null,
+        message: cipherSaveErrorText(error) ?? this.i18n.t("serverSaveFailed"),
+      });
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   private rememberRevision(revisionDate: Date | null): void {
     rememberOn(this.form, revisionDate);
   }
 
-  private async commit(otpauth: string): Promise<void> {
+  private async commit(otpauth: string, notes?: string): Promise<void> {
     this.totpControl().setValue(otpauth);
     this.totpControl().markAsDirty();
     const cipherId = this.cipherId();
@@ -258,7 +314,11 @@ export class LoginAuthenticatorLinkComponent {
     }
     this.busy.set(true);
     try {
-      this.rememberRevision(await this.link.apply(otpauth, cipherId));
+      this.rememberRevision(await this.link.apply(otpauth, cipherId, notes));
+      if (notes !== undefined) {
+        this.linkedNotes.set(notes.trim());
+        this.linkedNotesDirty = false;
+      }
       this.mode.set("idle");
     } catch (error) {
       this.toast.showToast({

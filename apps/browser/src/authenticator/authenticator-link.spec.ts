@@ -79,6 +79,24 @@ describe("authenticator login link", () => {
     expect(visible.map((item) => item.loginCipherId)).toEqual(["login-1", "login-2"]);
   });
 
+  it("does not copy a note from a shadow that is linked to a different login", () => {
+    const visible = composeAuthenticatorEntries(
+      [
+        entry({
+          id: "api-1",
+          notes: "only-1",
+          notesExtras: { [TOTP_LOGIN_LINK]: "login-1" },
+        }),
+      ],
+      [login, { ...login, cipherId: "login-2", username: "hubot", title: "GitHub CI" }],
+    );
+    const first = visible.find((item) => item.loginCipherId === "login-1");
+    const second = visible.find((item) => item.loginCipherId === "login-2");
+    expect(first?.notes).toBe("only-1");
+    expect(second?.notes).toBe("");
+    expect(visible.some((item) => item.id === "api-1")).toBe(false);
+  });
+
   it("keeps a standalone row whose secret is not on a login", () => {
     const visible = composeAuthenticatorEntries(
       [entry({ id: "api-1", secret: OTHER, name: "Solo" })],

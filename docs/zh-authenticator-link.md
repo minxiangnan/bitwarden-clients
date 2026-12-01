@@ -48,7 +48,7 @@ A standalone `/api/authenticator` row is hidden when:
 
 Hidden rows are not deleted. The group catalog and rows that cannot be decrypted stay visible to the client that owns them. Two logins with the same secret are both shown. The standalone duplicate is hidden once.
 
-Creating a code from the login editor writes `login.totp` and does not create a second `/api/authenticator` row. A login that already has an id is updated immediately, so the authenticator tab shows the new row without waiting for the rest of the form. A login that has not been saved yet keeps the URI on the form and appears in the authenticator list after that first save. The account defaults to the login username and the issuer defaults to the cipher name. Pasting an otpauth URI that already has an account keeps that account.
+Creating a code from the login editor writes `login.totp`. A note typed in that form is stored on a hidden `/api/authenticator` row (`zh.totp.login` plus the note text) so the authenticator list and the login card show the same note. With no note, no extra row is created. A login that already has an id is updated immediately, so the authenticator tab shows the new row without waiting for the rest of the form. A login that has not been saved yet keeps the URI on the form and appears in the authenticator list after that first save. The account defaults to the login username and the issuer defaults to the cipher name. Pasting an otpauth URI that already has an account keeps that account. The note is independent of that name.
 
 Unlink clears `login.totp` and keeps or creates a standalone row without `zh.totp.login`. It does not delete that row.
 

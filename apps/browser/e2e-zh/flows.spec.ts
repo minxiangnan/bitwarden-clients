@@ -306,7 +306,9 @@ test("login links an authenticator by creating, replacing, and unlinking", async
   await card
     .locator("[data-zh-link-draft]")
     .fill("otpauth://totp/E2E:login010?secret=JBSWY3DPEHPK3PXP&issuer=E2E");
+  await card.locator("[data-zh-link-draft-notes]").fill("端到端备注");
   await card.getByRole("button", { name: "创建并关联" }).click();
+  await expect(card.locator("[data-zh-link-notes]")).toHaveValue("端到端备注");
   await expect(card.locator("[data-zh-link-name]")).toBeVisible();
   const replace = card.getByRole("button", { name: "更换" });
   await replace.scrollIntoViewIfNeeded();

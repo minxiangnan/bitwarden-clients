@@ -222,6 +222,11 @@ export class AuthenticatorService {
 
   readonly state$ = this.stateSubject.asObservable();
 
+  /** Entries currently shown, including login-backed rows. */
+  currentEntries(): readonly AuthenticatorEntryView[] {
+    return this.stateSubject.value.entries;
+  }
+
   /** True once this server exposes the authenticator API. A 404 keeps the tab hidden. */
   readonly supported$ = this.state$.pipe(
     map(
@@ -440,8 +445,11 @@ export class AuthenticatorService {
    * Keeps the secret as a standalone authenticator entry and clears `login.totp`
    * when the login id is known. Does not delete the authenticator entry.
    */
-  /** Stores an otpauth URI on the login and updates a hidden standalone row when one exists. */
-  async setLoginTotp(cipherId: string, otpauth: string): Promise<Date | null> {
+  /**
+   * Stores an otpauth URI on the login and updates a hidden standalone row when one exists.
+   * Pass `notes` to write that text onto the authenticator entry. Omit it to leave notes alone.
+   */
+  async setLoginTotp(cipherId: string, otpauth: string, notes?: string): Promise<Date | null> {
     const userId = await this.requireUserId();
     this.assertOnline();
     const material = materialFromLogin({
@@ -461,16 +469,25 @@ export class AuthenticatorService {
       algorithm: material.algorithm,
       digits: material.digits,
       period: material.period,
-      notes: "",
+      notes: notes?.trim() ?? "",
       favorite: false,
       kind: material.kind,
       counter: material.counter,
     };
     const saved = await this.writeLoginTotp(cipherId, draft, userId);
     try {
-      await this.alignShadow(cipherId, draft, userId);
+      await this.alignShadow(
+        cipherId,
+        draft,
+        userId,
+        undefined,
+        notes === undefined ? undefined : notes.trim(),
+      );
     } catch (error) {
       this.logService.error(error);
+      if (notes !== undefined && notes.trim()) {
+        throw error;
+      }
     }
     try {
       await this.refresh(userId);
@@ -553,7 +570,7 @@ export class AuthenticatorService {
     const cipherId = cipherIdFromEntryId(id);
     await this.writeLoginTotp(cipherId, draft, userId);
     try {
-      await this.alignShadow(cipherId, draft, userId, sortOrder);
+      await this.alignShadow(cipherId, draft, userId, sortOrder, draft.notes);
     } catch (error) {
       this.logService.error(error);
     }
@@ -651,11 +668,17 @@ export class AuthenticatorService {
     }
   }
 
+  /**
+   * Keeps the hidden standalone row in step with the login.
+   * `noteUpdate` undefined leaves the row's notes alone. A string replaces them.
+   * A note with no existing row creates that hidden row so the list can show it.
+   */
   private async alignShadow(
     cipherId: string,
     draft: AuthenticatorDraft,
     userId: UserId,
     sortOrder?: number,
+    noteUpdate?: string,
   ): Promise<void> {
     const rows = (this.rawEntries ?? []).filter(
       (entry) => !isGroupCatalog(entry) && !entry.undecryptable && !entry.deletedAt,
@@ -664,12 +687,22 @@ export class AuthenticatorService {
       rows.find((entry) => linkedCipherId(entry) === cipherId) ??
       rows.find((entry) => secretKey(entry.secret) === secretKey(draft.secret));
     if (!shadow) {
+      const text = noteUpdate?.trim() ?? "";
+      if (!text) {
+        return;
+      }
+      await this.save({
+        ...draft,
+        notes: text,
+        notesExtras: notesExtrasWithLogin(undefined, cipherId),
+      });
       return;
     }
+    const preserved = draftFromView(shadow);
     await this.updateRaw(
       shadow,
       {
-        ...draftFromView(shadow),
+        ...preserved,
         name: draft.name,
         issuer: draft.issuer,
         secret: draft.secret,
@@ -677,11 +710,11 @@ export class AuthenticatorService {
         digits: draft.digits,
         period: draft.period,
         favorite: draft.favorite,
-        kind: draft.kind ?? draftFromView(shadow).kind,
+        kind: draft.kind ?? preserved.kind,
         counter: draft.counter,
         host: draft.host,
         tags: draft.tags,
-        notes: draft.notes,
+        notes: noteUpdate !== undefined ? noteUpdate.trim() : preserved.notes,
         groupId: draft.groupId,
         notesExtras: notesExtrasWithLogin(shadow.notesExtras, cipherId),
       },
