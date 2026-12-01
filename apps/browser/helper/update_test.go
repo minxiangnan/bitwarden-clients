@@ -121,6 +121,20 @@ func TestZipSlipAndSymlinkAreRejected(t *testing.T) {
 	}
 }
 
+func TestAppliedMarkerIsAVersionFile(t *testing.T) {
+	dest := t.TempDir()
+	writeAppliedMarker(dest, "1.3.32")
+	body, err := os.ReadFile(filepath.Join(dest, "zh-applied.json"))
+	if err != nil || string(body) != "{\"version\":\"1.3.32\"}\n" {
+		t.Fatalf("marker: %v %s", err, body)
+	}
+	writeAppliedMarker(dest, "../evil")
+	body, err = os.ReadFile(filepath.Join(dest, "zh-applied.json"))
+	if err != nil || string(body) != "{\"version\":\"1.3.32\"}\n" {
+		t.Fatal("a bad version rewrote the marker")
+	}
+}
+
 func TestApplyKeepsTheExtensionID(t *testing.T) {
 	parent := t.TempDir()
 	dest := filepath.Join(parent, "ext")

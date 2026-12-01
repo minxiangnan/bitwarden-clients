@@ -143,6 +143,9 @@ func performUpdate(version, browser string, send func(result) error) error {
 		}
 		return send(result{OK: false, Code: code, RolledBack: rolled})
 	}
+	// The extension that started this update can reload before its storage
+	// write lands. The new build reads this file and announces the version.
+	writeAppliedMarker(dest, version)
 	return send(result{OK: true, Updated: true, Version: version})
 }
 
@@ -241,6 +244,13 @@ func applyZip(dest string, payload []byte) error {
 		return errManifest
 	}
 	return swapIntoPlace(dest, staging)
+}
+
+func writeAppliedMarker(dest, version string) {
+	if !versionPattern.MatchString(version) {
+		return
+	}
+	_ = os.WriteFile(filepath.Join(dest, "zh-applied.json"), []byte(`{"version":"`+version+`"}`+"\n"), 0o644)
 }
 
 func lockDir(dest string) error {
