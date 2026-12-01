@@ -146,6 +146,12 @@ export default class AutofillField {
    * used for totp multiline calculations
    */
   fieldRect?: FieldRect;
+
+  /**
+   * True when the element or an ancestor has `role="search"` or `role="searchbox"`.
+   * Set while collecting page details. A search box does not get a login key.
+   */
+  searchContext?: boolean;
 }
 
 /** `readonly` / `disabled` from collected field data; a full {@link AutofillField} is assignable. */

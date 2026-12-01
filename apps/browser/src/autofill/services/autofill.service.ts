@@ -61,6 +61,7 @@ import { AUTOFILL_DENIED, FillOccurred, FillResult } from "../types/fill-result"
 import {
   fieldContainsKeyword,
   isNonLoginUsernameField,
+  isSearchLikeField,
   nearestVisibleTextFieldBeforePassword,
   KeywordMatchMode,
 } from "../utils/qualification";
@@ -2569,28 +2570,7 @@ export default class AutofillService implements AutofillServiceInterface {
    * @param field - The autofill field that we are validating as a search field
    */
   private static isSearchField(field: AutofillField) {
-    const matchFieldAttributeValues = [field.type, field.htmlName, field.htmlID, field.placeholder];
-    for (let attrIndex = 0; attrIndex < matchFieldAttributeValues.length; attrIndex++) {
-      const attributeValue = matchFieldAttributeValues[attrIndex];
-      if (!attributeValue) {
-        continue;
-      }
-
-      // Separate camel case words and case them to lower case values
-      const camelCaseSeparatedFieldAttribute = attributeValue
-        .replace(/([a-z])([A-Z])/g, "$1 $2")
-        .toLowerCase();
-      // Split the attribute by non-alphabetical characters to get the keywords
-      const attributeKeywords = camelCaseSeparatedFieldAttribute.split(/[^a-z]/gi);
-
-      for (let keywordIndex = 0; keywordIndex < attributeKeywords.length; keywordIndex++) {
-        if (AutofillService.searchFieldNamesSet.has(attributeKeywords[keywordIndex])) {
-          return true;
-        }
-      }
-    }
-
-    return false;
+    return isSearchLikeField(field);
   }
 
   static isExcludedFieldType(field: AutofillField, excludedTypes: string[]) {

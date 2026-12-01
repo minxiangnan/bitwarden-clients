@@ -855,6 +855,18 @@ const fixtures: LoginFixture[] = [
   },
 ];
 
+function elementInSearch(element: Element): boolean {
+  let current: Element | null = element;
+  while (current) {
+    const role = (current.getAttribute("role") || "").toLowerCase();
+    if (role === "search" || role === "searchbox") {
+      return true;
+    }
+    current = current.parentElement;
+  }
+  return false;
+}
+
 function readStep(html: string): Array<{ role: Role; field: AutofillField }> {
   const root = document.createElement("div");
   root.innerHTML = html;
@@ -877,6 +889,7 @@ function readStep(html: string): Array<{ role: Role; field: AutofillField }> {
         disabled: false,
         readonly: false,
         form: "login",
+        searchContext: elementInSearch(input),
         opid: `op-${elementNumber}`,
         value: "",
         elementNumber,
@@ -973,6 +986,81 @@ describe("common login pages", () => {
     const parsed = readStep(`<input data-role="ignore" type="text" name="q" placeholder="search">`);
     const page = { forms: {}, fields: parsed.map((entry) => entry.field) } as AutofillPageDetails;
     expect(qualification.isFieldForLoginForm(parsed[0].field, page)).toBe(false);
+  });
+
+  it.each([
+    [
+      "claude.ai settings search",
+      `<div role="search"><input data-role="ignore" type="text" placeholder="搜索" aria-label="搜索"></div>`,
+    ],
+    [
+      "claude.ai settings search by ancestor role only",
+      `<section role="search"><input data-role="ignore" type="text" name="needle" placeholder="anything"></section>`,
+    ],
+    [
+      "GitHub search",
+      `<input data-role="ignore" type="text" name="q" id="q" placeholder="Search or jump to…" aria-label="Search or jump to…">`,
+    ],
+    [
+      "Tencent Cloud console search",
+      `<input data-role="ignore" type="search" placeholder="搜索产品或文档" aria-label="搜索">`,
+    ],
+    [
+      "JD search",
+      `<input data-role="ignore" type="text" id="key" name="keyword" placeholder="搜索">`,
+    ],
+    [
+      "Taobao search",
+      `<input data-role="ignore" type="text" name="q" placeholder="搜索宝贝">`,
+    ],
+    [
+      "Baidu search",
+      `<input data-role="ignore" type="text" name="wd" id="kw" placeholder="">`,
+    ],
+    [
+      "comment box",
+      `<input data-role="ignore" type="text" name="comment" placeholder="写评论">`,
+    ],
+    [
+      "settings text with no login signal",
+      `<input data-role="ignore" type="text" name="displayName" placeholder="显示名称">`,
+    ],
+  ])("%s does not get a login key or a fill suggestion", (_name, html) => {
+    const parsed = readStep(html);
+    const page = { forms: {}, fields: parsed.map((entry) => entry.field) } as AutofillPageDetails;
+    expect(parsed.length).toBeGreaterThan(0);
+    for (const entry of parsed) {
+      expect(qualification.isFieldForLoginForm(entry.field, page)).toBe(false);
+    }
+  });
+
+  it("still treats a generic text box inside a login form as the account field", () => {
+    const parsed = readStep(
+      `<form id="login"><input data-role="username" type="text" name="identifier"></form>`,
+    );
+    const page = {
+      forms: {
+        login: {
+          opid: "login",
+          htmlID: "login",
+          htmlName: "login",
+          htmlAction: "/login",
+          htmlClass: "",
+          htmlAncestorHeadings: ["登录"],
+        },
+      },
+      fields: parsed.map((entry) => entry.field),
+    } as unknown as AutofillPageDetails;
+    expect(qualification.isFieldForLoginForm(parsed[0].field, page)).toBe(true);
+  });
+
+  it("does not treat a QQ number field as a search box", () => {
+    const parsed = readStep(
+      `<input data-role="username" type="text" name="qq" placeholder="QQ号/邮箱/手机号"><input data-role="password" type="password" name="p" placeholder="密码">`,
+    );
+    const page = { forms: {}, fields: parsed.map((entry) => entry.field) } as AutofillPageDetails;
+    expect(qualification.isFieldForLoginForm(parsed[0].field, page)).toBe(true);
+    expect(qualification.isFieldForLoginForm(parsed[1].field, page)).toBe(true);
   });
 
   it.each(extendedLoginPages)(

@@ -269,6 +269,92 @@ for (const [site, category, icon, fill, save, update, evidence, note] of extras)
   rows.push({ site, category, icon, fill, save, update, evidence, note });
 }
 
+const negatives = [
+  [
+    "claude.ai settings search",
+    "Not a login",
+    "No login key",
+    "Not a fill target",
+    "—",
+    "—",
+    "fixture",
+    "Settings page. Placeholder 搜索, and the box sits in role=search. No password and no login signal.",
+  ],
+  [
+    "GitHub search",
+    "Not a login",
+    "No login key",
+    "Not a fill target",
+    "—",
+    "—",
+    "fixture",
+    "Header search. name=q is a whole token. The login form on /login is a separate row.",
+  ],
+  [
+    "Tencent Cloud console search",
+    "Not a login",
+    "No login key",
+    "Not a fill target",
+    "—",
+    "—",
+    "fixture",
+    "Console product search, type=search, placeholder 搜索. The sub-account login is a separate row.",
+  ],
+  [
+    "JD search",
+    "Not a login",
+    "No login key",
+    "Not a fill target",
+    "—",
+    "—",
+    "fixture",
+    "Storefront search. Placeholder 搜索. The login form is a separate row.",
+  ],
+  [
+    "Taobao search",
+    "Not a login",
+    "No login key",
+    "Not a fill target",
+    "—",
+    "—",
+    "fixture",
+    "Storefront search. name=q and placeholder 搜索. The login form is a separate row.",
+  ],
+  [
+    "Baidu search",
+    "Not a login",
+    "No login key",
+    "Not a fill target",
+    "—",
+    "—",
+    "fixture",
+    "Homepage search name=wd id=kw. No password and no login signal, so the key stays hidden.",
+  ],
+  [
+    "Comment box",
+    "Not a login",
+    "No login key",
+    "Not a fill target",
+    "—",
+    "—",
+    "fixture",
+    "placeholder 写评论. A comment is not an account name.",
+  ],
+  [
+    "Settings text with no login signal",
+    "Not a login",
+    "No login key",
+    "Not a fill target",
+    "—",
+    "—",
+    "fixture",
+    "A display-name box on a settings page. No password, no autocomplete, no 账号/邮箱/手机.",
+  ],
+];
+for (const [site, category, icon, fill, save, update, evidence, note] of negatives) {
+  rows.push({ site, category, icon, fill, save, update, evidence, note });
+}
+
 const order = [
   "Identity",
   "Banks and payments",
@@ -281,6 +367,7 @@ const order = [
   "CMS and admin",
   "Self-hosted admin",
   "HTTP basic auth",
+  "Not a login",
 ];
 
 rows.sort((left, right) => order.indexOf(left.category) - order.indexOf(right.category));
@@ -321,7 +408,7 @@ lines.push(
 );
 lines.push("");
 lines.push(
-  "用户名这一步还没有密码框时，邮箱类型、`autocomplete=username/email`、单独的手机号或账号提示，以及页面上唯一的非搜索输入，都会挂上钥匙。页面上已经有密码框时，靠近密码的那个文本框是填充目标；旁边的账号或租户框有自己的钥匙，但不会被当成第二个用户名。验证码（含「验证码」和 `one-time-code`）和搜索框不是登录框。",
+  "用户名这一步还没有密码框时，要有登录信号才挂钥匙：`autocomplete=username/email`、类型是邮箱或电话、name/id/label 含 user/login/email/账号/手机/邮箱，或这个框在登录/注册表单里。页面上唯一的普通文本框不再默认挂钥匙；证据不足时不显示。页面上已经有密码框时，靠近密码的那个文本框是填充目标；旁边的账号或租户框有自己的钥匙，但不会被当成第二个用户名。验证码（含「验证码」和 `one-time-code`）、搜索框（`type=search`、`role=search`、祖先 `role=search`、placeholder/aria-label/name/id 含 搜索/查找/search/filter/query，或 name/id 整个词是 `q`）、设置页文本框和评论框都不是登录框。",
 );
 lines.push("");
 lines.push(

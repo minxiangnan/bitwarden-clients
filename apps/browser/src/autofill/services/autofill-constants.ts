@@ -149,7 +149,7 @@ export class AutoFillConstants {
     ...AutoFillConstants.AbbreviatedTotpFieldNames,
   ];
 
-  static readonly SearchFieldNames: string[] = ["search", "query", "find", "go"];
+  static readonly SearchFieldNames: string[] = ["search", "query", "find", "filter", "go"];
 
   static readonly NewEmailFieldKeywords: string[] = [
     "new-email",
