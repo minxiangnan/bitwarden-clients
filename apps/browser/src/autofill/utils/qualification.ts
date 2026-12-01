@@ -279,30 +279,67 @@ function sameField(left: AutofillField, right: AutofillField): boolean {
   return left === right || (left.opid != null && left.opid === right.opid);
 }
 
+const SEARCH_PHRASE = /搜索|查找|search|filter|query/i;
+const COMMENT_PHRASE = /评论|留言|comment/i;
+
+function fieldTextValues(field: AutofillField): string[] {
+  return [
+    field.htmlName,
+    field.htmlID,
+    field.placeholder,
+    field["label-aria"],
+    field["label-tag"],
+    field["label-left"],
+    field["label-top"],
+    field.title,
+  ].filter((value): value is string => typeof value === "string" && value.length > 0);
+}
+
+function fieldTokens(value: string): string[] {
+  return value
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((token) => token.length > 0);
+}
+
 /**
- * A visible text, email, or tel input that can hold a login name. TOTP boxes
- * are skipped so a code field sitting between the name and the password does
- * not take the name's place.
+ * Search boxes never get a login key. `q` counts only as a whole token, so a
+ * QQ number or a field named `request` is not a search box. An ancestor
+ * `role=search` is recorded on the field as `searchContext` while collecting.
  */
-function isSearchLikeField(field: AutofillField): boolean {
-  const values = [field.type, field.htmlName, field.htmlID, field.placeholder];
-  for (const value of values) {
-    if (typeof value !== "string" || value.length === 0) {
-      continue;
+export function isSearchLikeField(field: AutofillField): boolean {
+  if (field.type === "search" || field.searchContext === true) {
+    return true;
+  }
+  for (const value of fieldTextValues(field)) {
+    if (SEARCH_PHRASE.test(value)) {
+      return true;
     }
-    const tokens = value
-      .replace(/([a-z])([A-Z])/g, "$1 $2")
-      .toLowerCase()
-      .split(/[^a-z]+/);
-    if (tokens.some((token) => AutoFillConstants.SearchFieldNames.includes(token))) {
+    if (fieldTokens(value).includes("q")) {
       return true;
     }
   }
   return false;
 }
 
+/** A comment box is not a login, even when it is the only text field on the page. */
+export function isCommentLikeField(field: AutofillField): boolean {
+  return fieldTextValues(field).some((value) => COMMENT_PHRASE.test(value));
+}
+
+/**
+ * A visible text, email, or tel input that can hold a login name. TOTP boxes
+ * are skipped so a code field sitting between the name and the password does
+ * not take the name's place.
+ */
 function isVisibleLoginTextField(field: AutofillField): boolean {
-  if (field.viewable !== true || field.disabled || isSearchLikeField(field)) {
+  if (
+    field.viewable !== true ||
+    field.disabled ||
+    isSearchLikeField(field) ||
+    isCommentLikeField(field)
+  ) {
     return false;
   }
   if (
@@ -438,22 +475,90 @@ export function isStandaloneLoginIdentifier(
   return STANDALONE_LOGIN_HINT.test(hint);
 }
 
+const LOGIN_TEXT = /邮箱|邮件|手机|账号|帐号|账户|用户名/;
+
+function tokenHasLoginWord(token: string): boolean {
+  return (
+    token.includes("user") ||
+    token.includes("login") ||
+    token.includes("email") ||
+    token === "account" ||
+    token === "phone" ||
+    token === "mobile" ||
+    token === "identifier" ||
+    token === "loginfmt" ||
+    token === "userid"
+  );
+}
+
 /**
- * The only account box on a page that has no password yet. Search boxes and
- * one-time codes are not counted, so a tenancy name next to a site search
- * still gets the key.
+ * A password-less text box is a login only with a positive signal. A lone
+ * unlabeled box (a settings field, a comment, a search the page did not mark)
+ * is not enough: when the evidence is thin, the key stays hidden.
+ */
+function hasExplicitLoginSignal(field: AutofillField): boolean {
+  const autocomplete = (field.autoCompleteType ?? "").toLowerCase();
+  if (
+    autocomplete.includes("username") ||
+    autocomplete.includes("email") ||
+    autocomplete.includes("tel")
+  ) {
+    return true;
+  }
+  if (field.type === "email" || field.type === "tel") {
+    return true;
+  }
+  return fieldTextValues(field).some(
+    (value) => LOGIN_TEXT.test(value) || fieldTokens(value).some(tokenHasLoginWord),
+  );
+}
+
+/**
+ * The only account box on a page that has no password yet. It still needs a
+ * login signal (autocomplete, 账号/手机/邮箱, user/login/email). Search boxes
+ * are not counted, so a tenancy name next to a site search still gets the key.
  */
 export function isLoneLoginIdentifier(
   field: AutofillField,
   pageDetails: AutofillPageDetails,
 ): boolean {
-  if (!isVisibleLoginTextField(field) || pageHasVisibleLoginPassword(pageDetails)) {
+  if (
+    !isVisibleLoginTextField(field) ||
+    !hasExplicitLoginSignal(field) ||
+    pageHasVisibleLoginPassword(pageDetails)
+  ) {
     return false;
   }
   const visible = (pageDetails.fields ?? []).filter((candidate) =>
     isVisibleLoginTextField(candidate),
   );
   return visible.length === 1 && visible[0] === field;
+}
+
+const LOGIN_FORM_HINT =
+  /登录|注册|sign[\s-]?in|log[\s-]?in|signup|sign[\s-]?up|register|create[\s-]?account/i;
+
+/**
+ * A text box inside a login or registration form. The form's id, name,
+ * action, class, or heading has to say so. A search box in that form does
+ * not qualify, because search is excluded before this runs.
+ */
+export function isLoginFormTextField(
+  field: AutofillField,
+  pageDetails: AutofillPageDetails,
+): boolean {
+  if (!isVisibleLoginTextField(field)) {
+    return false;
+  }
+  const form = field.form ? pageDetails.forms?.[field.form] : undefined;
+  if (!form) {
+    return false;
+  }
+  const headings = Array.isArray(form.htmlAncestorHeadings) ? form.htmlAncestorHeadings : [];
+  const blob = [form.htmlID, form.htmlName, form.htmlAction, form.htmlClass, ...headings]
+    .filter((value): value is string => typeof value === "string" && value.length > 0)
+    .join(" ");
+  return LOGIN_FORM_HINT.test(blob);
 }
 
 /**

@@ -244,7 +244,8 @@ export type CapturedLogin = {
 const PASSWORD_HINT = /password|passwd|密码|密碼/i;
 const USERNAME_HINT =
   /user|email|e-mail|login|account|identifier|loginfmt|phone|mobile|tel|手机|邮箱|邮件|账号|帐号|账户|用户名|用户/i;
-const SEARCH_HINT = /search|query|\bq\b|find|搜索|查找/i;
+const SEARCH_HINT = /search|query|\bq\b|find|filter|搜索|查找/i;
+const COMMENT_HINT = /评论|留言|comment/i;
 const CODE_HINT = /captcha|otp|one-time|totp|验证码|校验码|短信码|动态码/i;
 
 function fieldHint(field: HTMLInputElement): string {
@@ -260,7 +261,23 @@ function fieldValue(field: HTMLInputElement): string {
 
 function isSearchOrCode(field: HTMLInputElement): boolean {
   const hint = fieldHint(field);
-  return field.type === "search" || SEARCH_HINT.test(hint) || CODE_HINT.test(hint);
+  if (
+    field.type === "search" ||
+    SEARCH_HINT.test(hint) ||
+    COMMENT_HINT.test(hint) ||
+    CODE_HINT.test(hint)
+  ) {
+    return true;
+  }
+  let current: Element | null = field;
+  while (current) {
+    const role = (current.getAttribute("role") || "").toLowerCase();
+    if (role === "search" || role === "searchbox") {
+      return true;
+    }
+    current = current.parentElement;
+  }
+  return false;
 }
 
 function isPasswordLike(field: HTMLInputElement): boolean {

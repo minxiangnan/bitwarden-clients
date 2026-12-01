@@ -1122,6 +1122,7 @@ export class CollectAutofillContentService implements CollectAutofillContentServ
       "aria-disabled": this.getAttributeBoolean(element, AUTOFILL_ATTRIBUTES.ARIA_DISABLED, true),
       "aria-haspopup": this.getAttributeBoolean(element, AUTOFILL_ATTRIBUTES.ARIA_HASPOPUP, true),
       "data-stripe": this.getPropertyOrAttribute(element, AUTOFILL_ATTRIBUTES.DATA_STRIPE),
+      searchContext: this.elementInSearchContext(element),
     };
 
     this.cacheAutofillFieldElement(index, element, autofillField);
@@ -1536,6 +1537,28 @@ export class CollectAutofillContentService implements CollectAutofillContentServ
    * @returns {string}
    * @private
    */
+  /**
+   * True when this element, or an ancestor including across a shadow root, is a search landmark.
+   */
+  private elementInSearchContext(element: Element): boolean {
+    let current: Node | null = element;
+    while (current) {
+      if (current instanceof Element) {
+        const role = (current.getAttribute("role") || "").toLowerCase();
+        if (role === "search" || role === "searchbox") {
+          return true;
+        }
+      }
+      const parent = current.parentNode;
+      if (parent instanceof ShadowRoot) {
+        current = parent.host;
+        continue;
+      }
+      current = parent;
+    }
+    return false;
+  }
+
   private getElementValue(element: FormFieldElement): string {
     if (!elementIsFillableFormField(element)) {
       const spanTextContent = element.textContent || element.innerText;

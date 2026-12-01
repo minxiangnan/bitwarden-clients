@@ -160,3 +160,11 @@ Nginx,HTTP basic auth,Unavailable,"Challenge, one eligible login",Unavailable,Un
 Traefik,HTTP basic auth,Unavailable,"Challenge, one eligible login",Unavailable,Unavailable,fixture,"Native browser dialog. No HTML input, so the inline key is not drawn."
 Caddy,HTTP basic auth,Unavailable,"Challenge, one eligible login",Unavailable,Unavailable,fixture,"Native browser dialog. No HTML input, so the inline key is not drawn."
 Generic intranet basic auth,HTTP basic auth,Unavailable,"Challenge, one eligible login",Unavailable,Unavailable,fixture,"Native browser dialog. No HTML input, so the inline key is not drawn."
+claude.ai settings search,Not a login,No login key,Not a fill target,—,—,fixture,"Settings page. Placeholder 搜索, and the box sits in role=search. No password and no login signal."
+GitHub search,Not a login,No login key,Not a fill target,—,—,fixture,Header search. name=q is a whole token. The login form on /login is a separate row.
+Tencent Cloud console search,Not a login,No login key,Not a fill target,—,—,fixture,"Console product search, type=search, placeholder 搜索. The sub-account login is a separate row."
+JD search,Not a login,No login key,Not a fill target,—,—,fixture,Storefront search. Placeholder 搜索. The login form is a separate row.
+Taobao search,Not a login,No login key,Not a fill target,—,—,fixture,Storefront search. name=q and placeholder 搜索. The login form is a separate row.
+Baidu search,Not a login,No login key,Not a fill target,—,—,fixture,"Homepage search name=wd id=kw. No password and no login signal, so the key stays hidden."
+Comment box,Not a login,No login key,Not a fill target,—,—,fixture,placeholder 写评论. A comment is not an account name.
+Settings text with no login signal,Not a login,No login key,Not a fill target,—,—,fixture,"A display-name box on a settings page. No password, no autocomplete, no 账号/邮箱/手机."

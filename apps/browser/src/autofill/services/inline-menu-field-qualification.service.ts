@@ -9,6 +9,9 @@ import {
   isNearestVisibleTextFieldBeforePassword,
   isStandaloneLoginIdentifier,
   isLoneLoginIdentifier,
+  isLoginFormTextField,
+  isSearchLikeField,
+  isCommentLikeField,
   isAmbiguousFieldNonLogin,
   KeywordMatchMode,
 } from "../utils/qualification";
@@ -28,7 +31,6 @@ import {
 import AutofillService from "./autofill.service";
 
 export class InlineMenuFieldQualificationService implements InlineMenuFieldQualificationServiceInterface {
-  private searchFieldNamesSet = new Set(AutoFillConstants.SearchFieldNames);
   private excludedAutofillFieldTypesSet = new Set(AutoFillConstants.ExcludedAutofillLoginTypes);
   private usernameFieldTypes = new Set(["text", "email", "number", "tel"]);
   private usernameAutocompleteValue = "username";
@@ -177,6 +179,9 @@ export class InlineMenuFieldQualificationService implements InlineMenuFieldQuali
    * @param pageDetails - The details of the page that the field is on.
    */
   isFieldForLoginForm(field: AutofillField, pageDetails: AutofillPageDetails): boolean {
+    if (isSearchLikeField(field) || isCommentLikeField(field)) {
+      return false;
+    }
     if (this.qualifyFieldForLoginForm(field, pageDetails)) {
       return true;
     }
@@ -221,7 +226,8 @@ export class InlineMenuFieldQualificationService implements InlineMenuFieldQuali
       isNearestVisibleTextFieldBeforePassword(field, pageDetails) ||
       isAccountIdFieldBeforePassword(field, pageDetails) ||
       isStandaloneLoginIdentifier(field, pageDetails) ||
-      isLoneLoginIdentifier(field, pageDetails);
+      isLoneLoginIdentifier(field, pageDetails) ||
+      isLoginFormTextField(field, pageDetails);
     if (!isUsernameField) {
       return false;
     }
@@ -1279,29 +1285,7 @@ export class InlineMenuFieldQualificationService implements InlineMenuFieldQuali
    * @param field - The field to validate
    */
   private isSearchField(field: AutofillField): boolean {
-    const matchFieldAttributeValues = [field.type, field.htmlName, field.htmlID, field.placeholder];
-    for (let attrIndex = 0; attrIndex < matchFieldAttributeValues.length; attrIndex++) {
-      const attributeValueToMatch = matchFieldAttributeValues[attrIndex];
-
-      if (!attributeValueToMatch) {
-        continue;
-      }
-
-      // Separate camel case words and case them to lower case values
-      const camelCaseSeparatedFieldAttribute = attributeValueToMatch
-        .replace(/([a-z])([A-Z])/g, "$1 $2")
-        .toLowerCase();
-      // Split the attribute by non-alphabetical characters to get the keywords
-      const attributeKeywords = camelCaseSeparatedFieldAttribute.split(/[^a-z]/gi);
-
-      for (let keywordIndex = 0; keywordIndex < attributeKeywords.length; keywordIndex++) {
-        if (this.searchFieldNamesSet.has(attributeKeywords[keywordIndex])) {
-          return true;
-        }
-      }
-    }
-
-    return false;
+    return isSearchLikeField(field);
   }
 
   /**
