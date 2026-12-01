@@ -123,4 +123,18 @@ describe("extension update helper", () => {
     await expect(consumeAppliedUpdate("1.3.31")).resolves.toBeNull();
     expect(store.has("zhAuthenticatorAppliedUpdate")).toBe(false);
   });
+
+  it("waits for a Chrome storage callback instead of treating length 0 as empty", async () => {
+    (chrome.storage.local.get as jest.Mock).mockImplementation(
+      (key: string, callback: (items: Record<string, unknown>) => void) => {
+        setTimeout(() => callback({ [key]: key === "zhAuthenticatorAppliedUpdate" ? "1.3.32" : null }), 0);
+      },
+    );
+    (chrome.storage.local.remove as jest.Mock).mockImplementation(
+      (_key: string, callback: () => void) => {
+        setTimeout(() => callback(), 0);
+      },
+    );
+    await expect(consumeAppliedUpdate("1.3.32")).resolves.toBe("1.3.32");
+  });
 });

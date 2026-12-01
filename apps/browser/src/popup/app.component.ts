@@ -149,6 +149,7 @@ export class AppComponent implements OnInit, OnDestroy {
           variant: "success",
           title: null,
           message: this.i18nService.t("authenticatorUpdateApplied", version),
+          timeout: 4000,
         });
       })
       .catch((): void => undefined);

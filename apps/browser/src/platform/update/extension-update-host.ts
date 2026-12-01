@@ -163,6 +163,14 @@ export function requestHelperUpdate(
   });
 }
 
+function storageArea(): chrome.storage.StorageArea | null {
+  const area = chrome.storage?.local;
+  if (area == null || typeof area.get !== "function") {
+    return null;
+  }
+  return area;
+}
+
 function storageSet(items: Record<string, unknown>): Promise<void> {
   return new Promise((resolve) => {
     let settled = false;
@@ -173,19 +181,19 @@ function storageSet(items: Record<string, unknown>): Promise<void> {
       }
     };
     try {
-      const set = chrome.storage?.local?.set;
-      if (typeof set !== "function") {
+      const area = storageArea();
+      if (area == null || typeof area.set !== "function") {
         finish();
         return;
       }
-      const pending = set(items, () => {
+      // Call the method on the storage area. A detached function throws
+      // "Illegal invocation" in Chrome and the write never happens.
+      const pending = area.set(items, () => {
         consumeRuntimeLastError();
         finish();
       });
       if (isThenable(pending)) {
         void pending.then(() => finish(), () => finish());
-      } else if (set.length < 2) {
-        finish();
       }
     } catch {
       finish();
@@ -208,27 +216,23 @@ export function readAppliedVersion(): Promise<string | null> {
       resolve(value);
     };
     try {
-      const get = chrome.storage?.local?.get;
-      if (typeof get !== "function") {
+      const area = storageArea();
+      if (area == null) {
         finish(null);
         return;
       }
-      const pending = get(APPLIED_UPDATE_KEY, (items) => {
+      const pending = area.get(APPLIED_UPDATE_KEY, (items) => {
         consumeRuntimeLastError();
-        const value = items?.[APPLIED_UPDATE_KEY];
-        finish(typeof value === "string" ? value : null);
+        finish(storedVersion(items));
       });
       if (isThenable(pending)) {
         void (pending as Promise<Record<string, unknown>>).then(
           (items) => {
             consumeRuntimeLastError();
-            const value = items?.[APPLIED_UPDATE_KEY];
-            finish(typeof value === "string" ? value : null);
+            finish(storedVersion(items));
           },
           () => finish(null),
         );
-      } else if (get.length < 2) {
-        finish(null);
       }
     } catch {
       finish(null);
@@ -246,19 +250,17 @@ export function clearAppliedVersion(): Promise<void> {
       }
     };
     try {
-      const remove = chrome.storage?.local?.remove;
-      if (typeof remove !== "function") {
+      const area = storageArea();
+      if (area == null || typeof area.remove !== "function") {
         finish();
         return;
       }
-      const pending = remove(APPLIED_UPDATE_KEY, () => {
+      const pending = area.remove(APPLIED_UPDATE_KEY, () => {
         consumeRuntimeLastError();
         finish();
       });
       if (isThenable(pending)) {
         void pending.then(() => finish(), () => finish());
-      } else if (remove.length < 2) {
-        finish();
       }
     } catch {
       finish();
@@ -266,12 +268,94 @@ export function clearAppliedVersion(): Promise<void> {
   });
 }
 
-/** Returns the version to announce, and clears the flag either way. */
-export async function consumeAppliedUpdate(current: string): Promise<string | null> {
-  const stored = await readAppliedVersion();
-  if (stored == null) {
+function storedVersion(items: Record<string, unknown> | undefined): string | null {
+  const value = items?.[APPLIED_UPDATE_KEY];
+  return typeof value === "string" ? value : null;
+}
+
+const ANNOUNCED_UPDATE_KEY = "zhAuthenticatorAnnouncedUpdate";
+
+async function readHelperMarker(): Promise<string | null> {
+  try {
+    const runtime = chrome.runtime as typeof chrome.runtime & {
+      getURL?: (path: string) => string;
+    };
+    if (typeof runtime?.getURL !== "function" || typeof fetch !== "function") {
+      return null;
+    }
+    const response = await fetch(runtime.getURL("zh-applied.json"));
+    if (!response.ok) {
+      return null;
+    }
+    const body = (await response.json()) as { version?: unknown };
+    return typeof body.version === "string" ? body.version : null;
+  } catch {
     return null;
   }
-  await clearAppliedVersion();
-  return stored === current ? stored : null;
+}
+
+/** Returns the version to announce once. The helper also leaves zh-applied.json. */
+export async function consumeAppliedUpdate(current: string): Promise<string | null> {
+  const area = storageArea();
+  const announced = await readStorageValue(area, ANNOUNCED_UPDATE_KEY);
+  if (announced === current) {
+    return null;
+  }
+  const stored = await readAppliedVersion();
+  const marked = stored === current ? null : await readHelperMarker();
+  const version = stored === current ? stored : marked === current ? marked : null;
+  if (stored != null) {
+    await clearAppliedVersion();
+  }
+  if (version == null) {
+    return null;
+  }
+  if (area != null && typeof area.set === "function") {
+    try {
+      area.set({ [ANNOUNCED_UPDATE_KEY]: version }, () => {
+        consumeRuntimeLastError();
+      });
+    } catch {
+      consumeRuntimeLastError();
+    }
+  }
+  return version;
+}
+
+function readStorageValue(
+  area: chrome.storage.StorageArea | null,
+  key: string,
+): Promise<string | null> {
+  return new Promise((resolve) => {
+    if (area == null) {
+      resolve(null);
+      return;
+    }
+    let settled = false;
+    const finish = (value: string | null) => {
+      if (!settled) {
+        settled = true;
+        resolve(value);
+      }
+    };
+    try {
+      const pending = area.get(key, (items) => {
+        consumeRuntimeLastError();
+        const value = items?.[key];
+        finish(typeof value === "string" ? value : null);
+      });
+      if (isThenable(pending)) {
+        void (pending as Promise<Record<string, unknown>>).then(
+          (items) => {
+            consumeRuntimeLastError();
+            const value = items?.[key];
+            finish(typeof value === "string" ? value : null);
+          },
+          () => finish(null),
+        );
+      }
+    } catch {
+      finish(null);
+    }
+  });
 }
