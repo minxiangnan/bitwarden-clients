@@ -46,6 +46,13 @@ export type ModifyLoginCipherFormData = {
   newPassword: string;
   /** True after the user submitted, pressed Enter, or clicked a login button. */
   committed?: boolean;
+  /**
+   * True only after a login or change-password form was submitted. A later
+   * navigation can still open the bar. Typing does not set this.
+   */
+  submitted?: boolean;
+  /** When `submitted` became true. A late navigation must not reopen it. */
+  submittedAt?: number;
 };
 
 export type ModifyLoginCipherFormDataForTab = Map<chrome.tabs.Tab["id"], ModifyLoginCipherFormData>;
@@ -53,7 +60,7 @@ export type ModifyLoginCipherFormDataForTab = Map<chrome.tabs.Tab["id"], ModifyL
 export type OverlayNotificationsExtensionMessage = {
   command: string;
   details?: AutofillPageDetails;
-  /** True when the user submitted, pressed Enter, or clicked a button. Typing is false. */
+  /** True when a login submit was followed by navigation or the form disappearing. */
   committed?: boolean;
 } & ModifyLoginCipherFormData;
 

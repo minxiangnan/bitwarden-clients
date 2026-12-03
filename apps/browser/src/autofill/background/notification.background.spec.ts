@@ -1998,6 +1998,19 @@ describe("NotificationBackground", () => {
           expect(pushAddLoginToQueueSpy).toHaveBeenCalledTimes(1);
         });
 
+        it("does not prompt again for the same account while the cooldown is active", async () => {
+          activeAccountStatusMock$.next(AuthenticationStatus.Unlocked);
+          getAllDecryptedForUrlSpy.mockResolvedValue([]);
+
+          await notificationBackground.triggerCipherNotification(formEntryData, tab);
+          await notificationBackground.triggerCipherNotification(
+            { ...formEntryData, password: "AnotherPass" },
+            tab,
+          );
+
+          expect(pushAddLoginToQueueSpy).toHaveBeenCalledTimes(1);
+        });
+
         it("still offers to save a new username when the update-password prompt is disabled", async () => {
           const storedCiphersForURL = [
             mock<CipherView>({

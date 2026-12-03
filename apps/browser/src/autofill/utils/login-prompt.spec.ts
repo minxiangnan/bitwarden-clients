@@ -286,6 +286,9 @@ describe("resolveCapturedPasswords", () => {
     username.value = "ada";
     password.value = "secret";
     const captured = readCapturedLogin(document);
+    const enter = new KeyboardEvent("keydown", { key: "Enter" });
+    Object.defineProperty(enter, "target", { value: password });
+    expect(eventCommitsLogin(enter)).toBe(true);
     holder.querySelector("form")?.remove();
     expect(readCapturedLogin(document)).toEqual({ username: "", password: "", newPassword: "" });
     expect(
@@ -303,8 +306,9 @@ describe("resolveCapturedPasswords", () => {
     const click = new MouseEvent("click", { bubbles: true });
     Object.defineProperty(click, "target", { value: button });
     expect(eventCommitsLogin(click)).toBe(true);
-    const enter = new KeyboardEvent("keydown", { key: "Enter" });
-    expect(eventCommitsLogin(enter)).toBe(true);
+    const buttonEnter = new KeyboardEvent("keydown", { key: "Enter" });
+    Object.defineProperty(buttonEnter, "target", { value: button });
+    expect(eventCommitsLogin(buttonEnter)).toBe(true);
     const typing = new KeyboardEvent("keydown", { key: "a" });
     expect(eventCommitsLogin(typing)).toBe(false);
     holder.remove();

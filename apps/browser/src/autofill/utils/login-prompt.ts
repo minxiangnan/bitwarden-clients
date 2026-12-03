@@ -453,26 +453,100 @@ export function readCapturedLogin(root: ParentNode): CapturedLogin {
 const LOGIN_CONTROL =
   /登录|登陆|登入|sign[\s-]*in|log[\s-]*in|submit|change[\s-]*password|修改密码|更新密码|重置密码|下一步|继续/i;
 
+const LOGIN_PAGE = /登录|登陆|登入|sign[\s-]*in|log[\s-]*in/i;
+const SETTINGS_PAGE = /设置|偏好|settings|preferences/i;
+
+/** How long after a real submit a navigation or a vanished form still counts as success. */
+export const LOGIN_SUCCESS_WINDOW_MS = 2500;
+
+/** Same site and account stay quiet after one prompt. */
+export const ACCOUNT_PROMPT_COOLDOWN_MS = 120_000;
+
+export type LoginSurface = {
+  url: string;
+  title: string;
+  buttonText: string;
+  hasUsernameField: boolean;
+  hasPasswordField: boolean;
+  hasCurrentPassword: boolean;
+  hasNewPassword: boolean;
+  blocked: boolean;
+  inDialog: boolean;
+};
+
+export function isSettingsPage(url: string, title: string): boolean {
+  const text = `${url} ${title}`;
+  return SETTINGS_PAGE.test(text) && !LOGIN_PAGE.test(text);
+}
+
+/** A login page, or a form that has an account box and a password box. */
+export function isLoginSurface(surface: LoginSurface): boolean {
+  if (surface.blocked || isSettingsPage(surface.url, surface.title)) {
+    return false;
+  }
+  const loginPage = LOGIN_PAGE.test(`${surface.url} ${surface.title}`);
+  if (surface.inDialog && !loginPage) {
+    return false;
+  }
+  if (surface.hasUsernameField && surface.hasPasswordField) {
+    return true;
+  }
+  return (
+    LOGIN_PAGE.test(`${surface.url} ${surface.title} ${surface.buttonText}`) &&
+    surface.hasPasswordField
+  );
+}
+
+/** Current password and new password together. A confirm box alone is not one. */
+export function isChangePasswordSurface(surface: LoginSurface): boolean {
+  return !surface.blocked && surface.hasCurrentPassword && surface.hasNewPassword;
+}
+
+export function captureCanPrompt(
+  surface: LoginSurface,
+  capture: { password?: string | null; newPassword?: string | null },
+): "login" | "change" | null {
+  const current = trimSecret(capture.password);
+  const next = trimSecret(capture.newPassword);
+  if (
+    isChangePasswordSurface(surface) &&
+    current.length > 0 &&
+    next.length > 0 &&
+    current !== next
+  ) {
+    return "change";
+  }
+  if (!isLoginSurface(surface) || (current.length === 0 && next.length === 0)) {
+    return null;
+  }
+  return "login";
+}
+
+export function accountPromptKey(origin: string, username: string): string {
+  return `${origin}|${trimUsername(username).toLowerCase()}`;
+}
+
+export function accountPromptIsCooling(until: number | undefined, now: number): boolean {
+  return until != null && until > now;
+}
+
 /**
- * Submit and Enter commit a login. A button commits only when it submits, or
- * when it belongs to a form that actually has an account password. A product
- * tab on a page the user is already using does not.
+ * Submit, Enter in a field, or a login button. Page hide and in-page
+ * navigation are not a submit; they are only a success signal after one.
  */
 export function eventCommitsLogin(event: Event): boolean {
-  if (event.type === "submit" || event.type === "pagehide") {
+  if (event.type === "submit") {
     return true;
   }
   if (event.type === "keydown" && (event as KeyboardEvent).key === "Enter") {
     const target = event.target;
-    if (
-      target instanceof HTMLInputElement &&
-      (target.type === "search" || target.type === "number" || isSearchOrCode(target))
-    ) {
-      return false;
+    if (target instanceof HTMLInputElement) {
+      if (target.type === "search" || target.type === "number" || isSearchOrCode(target)) {
+        return false;
+      }
+      return true;
     }
-    return true;
-  }
-  if (event.type !== "click" && event.type !== "pointerdown") {
+  } else if (event.type !== "click" && event.type !== "pointerdown") {
     return false;
   }
   const target = event.target;
@@ -499,4 +573,76 @@ export function eventCommitsLogin(event: Event): boolean {
     }
   }
   return false;
+}
+
+function looksLikeUsernameField(field: HTMLInputElement): boolean {
+  if (isPasswordLike(field) || field.disabled || SKIPPED_USERNAME_TYPES.has(field.type)) {
+    return false;
+  }
+  if (isSearchOrCode(field)) {
+    return false;
+  }
+  const autocomplete = (field.getAttribute("autocomplete") ?? "").toLowerCase();
+  return (
+    field.type === "email" ||
+    field.type === "tel" ||
+    autocomplete.includes("username") ||
+    autocomplete.includes("email") ||
+    autocomplete.includes("tel") ||
+    USERNAME_HINT.test(fieldHint(field))
+  );
+}
+
+function passwordFieldRole(field: HTMLInputElement): "new" | "current" | "unknown" {
+  return passwordRole({
+    value: field.value,
+    autocomplete: field.getAttribute("autocomplete"),
+    hint: fieldHint(field),
+  });
+}
+
+/** What kind of secret the page is showing, before any decision to prompt. */
+export function readLoginSurface(
+  root: ParentNode,
+  page: { url?: string | null; title?: string | null } = {},
+): LoginSurface {
+  const captured = readCapturedLogin(root);
+  const inputs = Array.from(root.querySelectorAll<HTMLInputElement>("input"));
+  const passwords = inputs.filter((field) => isPasswordLike(field) && !field.disabled);
+  const accountPasswords = passwords.filter(
+    (field) => !isNonAccountSecretHint(fieldHint(field)) && !isIgnorableOffPassword(field, false),
+  );
+  const roles = accountPasswords.map(passwordFieldRole);
+  const inDialog =
+    passwords.length > 0 &&
+    passwords.every(
+      (field) =>
+        field.closest("[role='dialog'], [role='alertdialog'], [aria-modal='true']") != null,
+    );
+  const buttonText = Array.from(root.querySelectorAll("button, [type='submit'], [role='button']"))
+    .map((node) => node.textContent || (node as HTMLInputElement).value || "")
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 240);
+  return {
+    url: page.url ?? "",
+    title: page.title ?? "",
+    buttonText,
+    hasUsernameField: inputs.some(looksLikeUsernameField),
+    hasPasswordField: !captured.blocked && accountPasswords.length > 0,
+    hasCurrentPassword: roles.includes("current"),
+    hasNewPassword: roles.includes("new"),
+    blocked: captured.blocked === true,
+    inDialog,
+  };
+}
+
+/** The login form is gone. A blocked secret that replaced it is not success. */
+export function loginFormGone(root: ParentNode): boolean {
+  const surface = readLoginSurface(root);
+  if (surface.blocked) {
+    return false;
+  }
+  return !surface.hasPasswordField;
 }

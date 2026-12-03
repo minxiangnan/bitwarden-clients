@@ -48,7 +48,14 @@ import {
   throttle,
 } from "../utils";
 import { EventSecurity } from "../utils/event-security";
-import { eventCommitsLogin, readCapturedLogin } from "../utils/login-prompt";
+import {
+  captureCanPrompt,
+  eventCommitsLogin,
+  LOGIN_SUCCESS_WINDOW_MS,
+  loginFormGone,
+  readCapturedLogin,
+  readLoginSurface,
+} from "../utils/login-prompt";
 import { getSubFrameUrlVariations } from "../utils/url-variations";
 
 import {
@@ -90,6 +97,9 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
    */
   private lastNonEmptyLoginFields = { username: "", password: "", newPassword: "" };
   private loginCaptureTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Set only when a login or change-password form was actually submitted. */
+  private pendingLogin: { at: number; data: ModifyLoginCipherFormData } | null = null;
+  private loginSuccessTimers: Array<ReturnType<typeof setTimeout>> = [];
   private focusableElements: FocusableElement[] = [];
   private mostRecentlyFocusedField: ElementWithOpId<FormFieldElement> | null = null;
   private focusedFieldData: FocusedFieldData | null = null;
@@ -224,7 +234,7 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
       this.handleVisibilityChangeEvent,
     );
     globalThis.removeEventListener(EVENTS.FOCUSOUT, this.handleWindowFocusOutEvent);
-    globalThis.removeEventListener("pagehide", this.commitCapturedLogin);
+    globalThis.removeEventListener("pagehide", this.onLoginNavigation);
     globalThis.removeEventListener("input", this.rememberLiveLoginInput, true);
     globalThis.removeEventListener("pointerdown", this.flushCapturedLoginOnPointer, true);
     globalThis.removeEventListener("keydown", this.flushCapturedLoginOnEnter, true);
@@ -250,6 +260,8 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     this.focusableElements = [];
     this.clearUserFilledFields();
     this.lastNonEmptyLoginFields = { username: "", password: "", newPassword: "" };
+    this.pendingLogin = null;
+    this.clearLoginSuccessTimers();
     this.mostRecentlyFocusedField = null;
     this.focusedFieldData = null;
     this.pageDetailsUpdateRequired = false;
@@ -739,14 +751,27 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
    */
   private handleFormFieldSubmitEvent = () => {
     const data = this.getFormFieldData();
-    const committed = !!(data.password || data.newPassword);
-    void this.sendExtensionMessage(
-      "formFieldSubmitted",
-      committed ? { ...data, committed: true } : data,
-    );
-    if (committed) {
-      this.forgetCapturedLogin();
+    const surface = readLoginSurface(globalThis.document, {
+      url: globalThis.document.URL,
+      title: globalThis.document.title,
+    });
+    if (captureCanPrompt(surface, data)) {
+      this.armLoginAttempt();
+      return;
     }
+    // A password that is not a login must not stay around for the next click.
+    if (surface.blocked || data.password || data.newPassword) {
+      this.forgetCapturedLogin();
+      void this.sendExtensionMessage("formFieldSubmitted", {
+        uri: globalThis.document.URL,
+        username: "",
+        password: "",
+        newPassword: "",
+        committed: true,
+      });
+      return;
+    }
+    void this.sendExtensionMessage("formFieldSubmitted", data);
   };
 
   /**
@@ -1883,7 +1908,7 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     globalThis.addEventListener(EVENTS.MESSAGE, this.handleWindowMessageEvent);
     globalThis.document.addEventListener(EVENTS.VISIBILITYCHANGE, this.handleVisibilityChangeEvent);
     globalThis.addEventListener(EVENTS.FOCUSOUT, this.handleWindowFocusOutEvent);
-    globalThis.addEventListener("pagehide", this.commitCapturedLogin);
+    globalThis.addEventListener("pagehide", this.onLoginNavigation);
     globalThis.addEventListener("input", this.rememberLiveLoginInput, true);
     // pointerdown and Enter run before the page's handler clears the fields or calls fetch.
     globalThis.addEventListener("pointerdown", this.flushCapturedLoginOnPointer, true);
@@ -1893,8 +1918,96 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     this.setOverlayRepositionEventListeners();
   };
 
-  private commitCapturedLogin = () => {
-    this.flushCapturedLogin(true);
+  private armLoginAttempt = () => {
+    const surface = readLoginSurface(globalThis.document, {
+      url: globalThis.document.URL,
+      title: globalThis.document.title,
+    });
+    const data = this.getFormFieldData();
+    if (!captureCanPrompt(surface, data)) {
+      return;
+    }
+    this.pendingLogin = { at: Date.now(), data: { ...data, uri: globalThis.document.URL } };
+    void this.sendExtensionMessage("formFieldSubmitted", {
+      ...this.pendingLogin.data,
+      submitted: true,
+    });
+    this.watchLoginSuccess();
+  };
+
+  private watchLoginSuccess() {
+    this.clearLoginSuccessTimers();
+    for (const delay of [0, 50, 200, 600, 1500, 2400]) {
+      this.loginSuccessTimers.push(
+        globalThis.setTimeout(() => this.finishLoginIfFormGone(), delay),
+      );
+    }
+  }
+
+  private clearLoginSuccessTimers() {
+    for (const timer of this.loginSuccessTimers) {
+      globalThis.clearTimeout(timer);
+    }
+    this.loginSuccessTimers = [];
+  }
+
+  private finishLoginIfFormGone() {
+    if (!this.pendingLogin) {
+      return;
+    }
+    if (Date.now() - this.pendingLogin.at > LOGIN_SUCCESS_WINDOW_MS) {
+      this.pendingLogin = null;
+      this.clearLoginSuccessTimers();
+      return;
+    }
+    if (!loginFormGone(globalThis.document)) {
+      return;
+    }
+    this.commitPendingLogin();
+  }
+
+  private commitPendingLogin() {
+    const pending = this.pendingLogin;
+    if (!pending) {
+      return;
+    }
+    if (Date.now() - pending.at > LOGIN_SUCCESS_WINDOW_MS) {
+      this.pendingLogin = null;
+      this.clearLoginSuccessTimers();
+      return;
+    }
+    this.pendingLogin = null;
+    this.clearLoginSuccessTimers();
+    void this.sendExtensionMessage("formFieldSubmitted", {
+      ...pending.data,
+      committed: true,
+      submitted: true,
+    });
+    this.forgetCapturedLogin();
+  }
+
+  /**
+   * Navigation is a success signal only after a login submit. A blocked
+   * secret clears the earlier login so it cannot be offered later.
+   */
+  private onLoginNavigation = () => {
+    const live = readCapturedLogin(globalThis.document);
+    if (live.blocked) {
+      this.pendingLogin = null;
+      this.clearLoginSuccessTimers();
+      this.forgetCapturedLogin();
+      void this.sendExtensionMessage("formFieldSubmitted", {
+        uri: globalThis.document.URL,
+        username: "",
+        password: "",
+        newPassword: "",
+        committed: true,
+      });
+      return;
+    }
+    if (this.pendingLogin) {
+      this.commitPendingLogin();
+    }
   };
 
   private rememberLiveLoginInput = (event: Event) => {
@@ -1919,12 +2032,14 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
   };
 
   private flushCapturedLoginOnPointer = (event: Event) => {
-    this.flushCapturedLogin(eventCommitsLogin(event));
+    if (eventCommitsLogin(event)) {
+      this.armLoginAttempt();
+    }
   };
 
   private flushCapturedLoginOnEnter = (event: KeyboardEvent) => {
-    if (event.key === "Enter") {
-      this.flushCapturedLogin(true);
+    if (event.key === "Enter" && eventCommitsLogin(event)) {
+      this.armLoginAttempt();
     }
   };
 
@@ -1936,7 +2051,7 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     }
     this.uninstallProgrammaticCapture = installProgrammaticLoginCapture(
       globalThis.document,
-      this.commitCapturedLogin,
+      this.armLoginAttempt,
     );
   }
 
@@ -1955,7 +2070,7 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     const history = globalThis.history;
     this.originalPushState = history.pushState.bind(history);
     this.originalReplaceState = history.replaceState.bind(history);
-    const flush = this.commitCapturedLogin;
+    const flush = this.onLoginNavigation;
     const pushState = this.originalPushState;
     const replaceState = this.originalReplaceState;
     history.pushState = ((...args: Parameters<History["pushState"]>) => {
