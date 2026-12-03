@@ -1533,6 +1533,86 @@ describe("InlineMenuFieldQualificationService", () => {
       expect(inlineMenuFieldQualificationService.hasCurrentPasswordAutocomplete(field)).toBe(true);
     });
 
+    it("treats a login form with one password and a wrong new-password autocomplete as a login field", () => {
+      const username = mock<AutofillField>({
+        type: "text",
+        htmlName: "username",
+        htmlID: "username",
+        placeholder: "用户名",
+        autoCompleteType: "username",
+        form: "loginForm",
+        viewable: true,
+        opid: "username",
+      });
+      const password = mock<AutofillField>({
+        type: "password",
+        htmlName: "password",
+        htmlID: "password",
+        placeholder: "密码",
+        autoCompleteType: "new-password",
+        form: "loginForm",
+        viewable: true,
+        opid: "password",
+        "label-tag": "请联系管理员重置密码",
+        "aria-describedby": "请联系管理员重置密码",
+      });
+      pageDetails.forms = {
+        loginForm: createAutofillFormMock({ opid: "loginForm", htmlID: "login-form" }),
+      };
+      pageDetails.fields = [username, password];
+      pageDetails.title = "密码登录";
+      pageDetails.url = "http://192.168.11.11/admin/login";
+      pageDetails.actionTexts = ["登录", "请联系管理员重置密码"];
+
+      expect(inlineMenuFieldQualificationService.isFieldForLoginForm(password, pageDetails)).toBe(
+        true,
+      );
+      expect(
+        inlineMenuFieldQualificationService.isFieldForAccountCreationForm(password, pageDetails),
+      ).toBe(false);
+    });
+
+    it("keeps a confirm password field on an account creation form", () => {
+      const password = mock<AutofillField>({
+        type: "password",
+        htmlName: "password",
+        htmlID: "password",
+        placeholder: "密码",
+        autoCompleteType: "new-password",
+        form: "registerForm",
+        viewable: true,
+        opid: "password",
+      });
+      const confirm = mock<AutofillField>({
+        type: "password",
+        htmlName: "confirm",
+        htmlID: "confirm",
+        placeholder: "确认密码",
+        autoCompleteType: "new-password",
+        form: "registerForm",
+        viewable: true,
+        opid: "confirm",
+      });
+      pageDetails.forms = {
+        registerForm: createAutofillFormMock({
+          opid: "registerForm",
+          htmlID: "register-form",
+          htmlAction: "/register",
+        }),
+      };
+      pageDetails.fields = [password, confirm];
+      pageDetails.title = "注册";
+      pageDetails.url = "http://example.com/register";
+      pageDetails.actionTexts = ["注册"];
+
+      expect(
+        inlineMenuFieldQualificationService.isFieldForAccountCreationForm(confirm, pageDetails),
+      ).toBe(true);
+      expect(inlineMenuFieldQualificationService.isFieldForLoginForm(confirm, pageDetails)).toBe(
+        false,
+      );
+    });
+
     it("returns false when the autocomplete attribute is `new-password`", () => {
       const field = mock<AutofillField>({
         type: "password",

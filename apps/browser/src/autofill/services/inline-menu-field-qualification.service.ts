@@ -1,6 +1,7 @@
 import AutofillField from "../models/autofill-field";
 import AutofillPageDetails from "../models/autofill-page-details";
 import { sendExtensionMessage } from "../utils";
+import { isLoginShapedForm, shouldOfferGeneratedPassword } from "../utils/generated-password-offer";
 import {
   fieldContainsKeyword,
   getSubmitButtonKeywordsSet,
@@ -214,7 +215,9 @@ export class InlineMenuFieldQualificationService implements InlineMenuFieldQuali
     }
 
     const isCurrentPasswordField = this.isCurrentPasswordField(field);
-    if (isCurrentPasswordField) {
+    // One password plus a username or login text is a login form even when the
+    // page sets autocomplete="new-password". That value is often wrong.
+    if (isCurrentPasswordField || isLoginShapedForm(field, pageDetails)) {
       return this.isPasswordFieldForLoginForm(field, pageDetails);
     }
 
@@ -306,6 +309,14 @@ export class InlineMenuFieldQualificationService implements InlineMenuFieldQuali
       this.isTotpField(field)
     ) {
       return false;
+    }
+
+    if (isLoginShapedForm(field, pageDetails)) {
+      return false;
+    }
+
+    if (this.isPasswordField(field) && shouldOfferGeneratedPassword(field, pageDetails)) {
+      return true;
     }
 
     if (!this.isUsernameField(field) && !this.isPasswordField(field)) {
