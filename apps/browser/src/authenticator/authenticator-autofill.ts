@@ -5,6 +5,7 @@ import { LogService } from "@bitwarden/common/platform/abstractions/log.service"
 import { StateProvider } from "@bitwarden/common/platform/state";
 import { UserId } from "@bitwarden/common/types/guid";
 import { AuthenticatorEntryResponse } from "@bitwarden/common/vault/models/response/authenticator-entry.response";
+import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { AUTHENTICATOR_SYNC_SNAPSHOT } from "@bitwarden/common/vault/services/key-state/authenticator.state";
 // eslint-disable-next-line no-restricted-imports
 import { EncString, EncryptService, SymmetricCryptoKey } from "@bitwarden/legacy-crypto";
@@ -18,6 +19,7 @@ import {
   DEFAULT_AUTHENTICATOR_PERIOD,
   normalizeAlgorithm,
 } from "./authenticator.models";
+import { secondFactorCipherIds } from "./second-factor";
 
 type LookupDeps = {
   accountService: AccountService;
@@ -57,6 +59,16 @@ export function createAuthenticatorCipherLookup(
       (entry) => entry.deletedAt == null && linkedCipherId(entry) === cipherId,
     );
     return match ? totpSeedForEntry(match) : null;
+  };
+}
+
+/** One decrypt of the authenticator list, then the ids that should show the mark. */
+export function createSecondFactorLookup(
+  deps: LookupDeps,
+): (ciphers: CipherView[]) => Promise<ReadonlySet<string>> {
+  return async (ciphers) => {
+    const entries = (await loadDecryptedEntries(deps)) ?? [];
+    return secondFactorCipherIds(ciphers, entries);
   };
 }
 

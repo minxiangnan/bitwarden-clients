@@ -194,6 +194,8 @@ export type InlineMenuCipherData = {
   reprompt: CipherRepromptType;
   favorite: boolean;
   icon: CipherIconDetails;
+  /** Login has a TOTP secret or a linked or matching authenticator entry. */
+  secondFactor?: boolean;
   accountCreationFieldType?: string;
   login?: {
     totp?: string;

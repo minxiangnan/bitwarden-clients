@@ -144,6 +144,24 @@ export default class AutofillService implements AutofillServiceInterface {
     this.authenticatorCipherLookup = lookup;
   }
 
+  private secondFactorLookup: ((ciphers: CipherView[]) => Promise<ReadonlySet<string>>) | null =
+    null;
+
+  setSecondFactorLookup(lookup: (ciphers: CipherView[]) => Promise<ReadonlySet<string>>): void {
+    this.secondFactorLookup = lookup;
+  }
+
+  async secondFactorCipherIds(ciphers: CipherView[]): Promise<ReadonlySet<string>> {
+    if (!this.secondFactorLookup) {
+      return new Set();
+    }
+    try {
+      return await this.secondFactorLookup(ciphers);
+    } catch {
+      return new Set();
+    }
+  }
+
   /**
    * The seed for this login. A linked authenticator row is preferred over a
    * URL match, which would be the same seed for every login on the host.

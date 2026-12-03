@@ -10076,5 +10076,8 @@
   },
   "authenticatorLeaveGroup": {
     "message": "Remove from group"
+  },
+  "secondFactorEnabled": {
+    "message": "Two-step verification is on"
   }
 }

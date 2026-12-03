@@ -109,7 +109,12 @@
             <div slot="start" class="tw-justify-start tw-w-7 tw-flex">
               <app-vault-icon [cipher]="cipher"></app-vault-icon>
             </div>
-            <span data-testid="item-name">{{ cipher.name }}</span>
+            <span class="tw-inline-flex tw-max-w-full tw-min-w-0 tw-items-center tw-gap-1">
+              <span data-testid="item-name" class="tw-truncate">{{ cipher.name }}</span>
+              @if (secondFactorIds().has(cipher.id.toString())) {
+                <app-second-factor-mark />
+              }
+            </span>
             <div slot="default-trailing" class="tw-flex tw-gap-1.5">
               @if (cipher.organization; as organization) {
                 <i

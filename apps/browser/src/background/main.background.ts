@@ -339,6 +339,7 @@ import { ExtensionAuthRequestAnsweringService } from "../auth/services/auth-requ
 import { AuthStatusBadgeUpdaterService } from "../auth/services/auth-status-badge-updater.service";
 import {
   createAuthenticatorCipherLookup,
+  createSecondFactorLookup,
   createAuthenticatorTotpLookup,
 } from "../authenticator/authenticator-autofill";
 import { steamCode } from "../authenticator/authenticator-codes";
@@ -1416,6 +1417,15 @@ export default class MainBackground {
     this.autofillService.setAuthenticatorTotpLookup(this.authenticatorTotpLookup);
     this.autofillService.setAuthenticatorCipherLookup(
       createAuthenticatorCipherLookup({
+        accountService: this.accountService,
+        stateProvider: this.stateProvider,
+        keyService: this.keyService,
+        encryptService: this.encryptService,
+        logService: this.logService,
+      }),
+    );
+    this.autofillService.setSecondFactorLookup(
+      createSecondFactorLookup({
         accountService: this.accountService,
         stateProvider: this.stateProvider,
         keyService: this.keyService,
