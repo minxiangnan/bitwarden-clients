@@ -1,5 +1,7 @@
 #!/bin/sh
 # 安装本地小助手。装一次即可。
+# POSIX sh 按字节分词，不会像 Windows PowerShell 5.1 那样先用系统 ANSI
+# 代码页把整个文件解码再解析，因此 UTF-8 中文不会把引号吃掉。
 # macOS / Linux：bash install-helper.sh
 # 找不到扩展文件夹时：bash install-helper.sh --path /解压后的扩展文件夹
 # 卸载：bash uninstall-helper.sh

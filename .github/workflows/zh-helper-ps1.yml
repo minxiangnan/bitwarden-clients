@@ -1,0 +1,70 @@
+# Windows PowerShell 5.1 parses a BOM-less UTF-8 script with the ANSI code page.
+# On zh-CN that is code page 936, and a Chinese full stop can swallow a quote.
+
+name: 验证器小助手脚本
+
+on:
+  pull_request:
+    paths:
+      - "apps/browser/helper/**"
+      - ".github/workflows/zh-helper-ps1.yml"
+      - ".gitattributes"
+      - ".editorconfig"
+  push:
+    branches:
+      - main
+    paths:
+      - "apps/browser/helper/**"
+      - ".github/workflows/zh-helper-ps1.yml"
+      - ".gitattributes"
+      - ".editorconfig"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  encoding:
+    name: BOM and shell syntax
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Require a UTF-8 BOM
+        run: sh apps/browser/helper/check-ps1.sh
+
+      - name: Set up Go
+        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.22"
+
+      - name: Test the helper
+        working-directory: apps/browser/helper
+        run: go test ./...
+
+  windows:
+    name: Windows PowerShell 5.1
+    runs-on: windows-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.22"
+
+      - name: Build the helper
+        working-directory: apps/browser/helper
+        shell: pwsh
+        run: go build -o zh-authenticator-helper.exe .
+
+      - name: Install, update, and uninstall with PowerShell 5.1
+        working-directory: apps/browser/helper
+        shell: powershell
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\ps1-windows.ps1 .\zh-authenticator-helper.exe

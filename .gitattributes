@@ -1,1 +1,4 @@
 * text=auto eol=lf
+# Shipped PowerShell must stay UTF-8 with BOM. eol=crlf keeps the working tree
+# in the shape Windows PowerShell 5.1 expects. The BOM itself is file content.
+apps/browser/helper/*.ps1 text eol=crlf

@@ -26,5 +26,8 @@ libs/.github
 # Github Workflows
 .github/workflows
 
+# UTF-8 BOM must survive. Prettier does not know PowerShell.
+apps/browser/helper/*.ps1
+
 # Forked library files
 libs/common/src/types/deep-jsonify.ts
