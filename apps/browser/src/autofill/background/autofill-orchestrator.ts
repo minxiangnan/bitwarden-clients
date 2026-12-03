@@ -122,9 +122,15 @@ interface PlannedFill {
  * The {@link AutoFillOptions} flags a caller-supplied fill applies unless the
  * caller overrides them.
  */
+/** Lets a reinjected collector register its listener before the next collect. */
+const REINJECT_SETTLE_MS = 200;
+
 const CALLER_FILL_DEFAULTS = Object.freeze({
   fillNewPassword: true,
   allowTotpAutofill: true,
+  // The user already chose this item. An iframe confirm() has no user gesture
+  // on a popup, menu, or shortcut fill, so it would cancel the fill.
+  allowUntrustedIframe: true,
 });
 
 /**
@@ -266,12 +272,7 @@ export class DefaultAutofillOrchestrator implements AutofillOrchestrator {
     cipher: CipherView,
     options?: Partial<AutoFillOptions>,
   ): Promise<FillResult> {
-    const pageDetails = await this.collectPageDetails(tab);
-    if (pageDetails.length === 0) {
-      return AUTOFILL_ABSENT;
-    }
-    const fill = { tab, cipher, pageDetails, ...CALLER_FILL_DEFAULTS, ...options };
-    return this.fillCipher(fill);
+    return this.fillKnownCipher(tab, cipher, options, false);
   }
 
   async unsafeAutofillTabWithCipher(
@@ -279,15 +280,46 @@ export class DefaultAutofillOrchestrator implements AutofillOrchestrator {
     cipher: CipherView,
     options?: Partial<AutoFillOptions>,
   ): Promise<FillResult> {
-    const pageDetails = await this.collectPageDetails(tab);
-    if (pageDetails.length === 0) {
-      return AUTOFILL_ABSENT;
-    }
-
     // FIXME (PM-39579): gate these on the target tab's lifecycle state once that gate lands. Only "warm"
     // tabs should allow unsafe fills.
-    const fill = { tab, cipher, pageDetails, ...CALLER_FILL_DEFAULTS, ...options };
-    return this.commit(fill, { [requireActiveTab]: false });
+    return this.fillKnownCipher(tab, cipher, options, true);
+  }
+
+  /**
+   * Collects the tab and fills `cipher`. When the first pass places nothing,
+   * the collector is injected into every frame and the fill runs once more.
+   * A denial is not retried.
+   */
+  private async fillKnownCipher(
+    tab: chrome.tabs.Tab,
+    cipher: CipherView,
+    options: Partial<AutoFillOptions> | undefined,
+    unsafe: boolean,
+  ): Promise<FillResult> {
+    const overrides = unsafe ? { [requireActiveTab]: false } : {};
+    const attempt = async (): Promise<FillResult> => {
+      const pageDetails = await this.collectPageDetails(tab);
+      if (pageDetails.length === 0) {
+        return AUTOFILL_ABSENT;
+      }
+      return this.commit(
+        { tab, cipher, pageDetails, ...CALLER_FILL_DEFAULTS, ...options },
+        overrides,
+      );
+    };
+
+    const first = await attempt();
+    if (first.outcome !== AutofillOutcome.Absent) {
+      return first;
+    }
+    try {
+      await this.autofillService.reinjectAutofillScripts(tab);
+    } catch (error) {
+      this.logService.error(error);
+      return first;
+    }
+    await new Promise((resolve) => setTimeout(resolve, REINJECT_SETTLE_MS));
+    return attempt();
   }
 
   /**
@@ -364,10 +396,17 @@ export class DefaultAutofillOrchestrator implements AutofillOrchestrator {
         return;
       }
 
-      const [pageDetails, plan] = await Promise.all([
+      const [firstDetails, plan] = await Promise.all([
         this.read(target, request.frameId),
         this.selectFill(request, target),
       ]);
+      let pageDetails = firstDetails;
+      if (pageDetails.length === 0 && request.kind !== "pageLoad" && plan != null) {
+        // A shortcut fill against a tab whose content script died (extension
+        // reload, or an iframe that never received the collector) answers with
+        // no fields. Inject once and read again before giving up.
+        pageDetails = await this.rereadAfterReinjection(target, request.frameId);
+      }
       if (
         pageDetails.length == 0 ||
         plan == null ||
@@ -380,12 +419,23 @@ export class DefaultAutofillOrchestrator implements AutofillOrchestrator {
         return;
       }
 
-      const result = await this.commit({
+      let result = await this.commit({
         tab: target,
         cipher: plan.cipher,
         pageDetails,
         ...plan.options,
       });
+      if (result.outcome === AutofillOutcome.Absent && request.kind !== "pageLoad") {
+        const retried = await this.rereadAfterReinjection(target, request.frameId);
+        if (retried.length > 0 && this.reportedFrameIsFresh(request, retried)) {
+          result = await this.commit({
+            tab: target,
+            cipher: plan.cipher,
+            pageDetails: retried,
+            ...plan.options,
+          });
+        }
+      }
 
       // A commanded fill cycles the rotation so its next invocation offers the next cipher;
       // a page-load fill uses last-used/last-launched selection and leaves the rotation alone.
@@ -408,6 +458,24 @@ export class DefaultAutofillOrchestrator implements AutofillOrchestrator {
     } catch (error) {
       this.logService.error(error);
     }
+  }
+
+  /**
+   * Injects the collector into every frame and reads the tab again. Used once
+   * when a user-initiated fill found no fields or placed nothing.
+   */
+  private async rereadAfterReinjection(
+    tab: chrome.tabs.Tab,
+    frameId?: number,
+  ): Promise<PageDetail[]> {
+    try {
+      await this.autofillService.reinjectAutofillScripts(tab);
+    } catch (error) {
+      this.logService.error(error);
+      return [];
+    }
+    await new Promise((resolve) => setTimeout(resolve, REINJECT_SETTLE_MS));
+    return this.read(tab, frameId);
   }
 
   /**

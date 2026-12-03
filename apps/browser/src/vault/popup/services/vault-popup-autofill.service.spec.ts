@@ -352,9 +352,43 @@ describe("VaultPopupAutofillService", () => {
           variant: "error",
           title: null,
           message: mockI18nService.t("autofillError"),
+          timeout: 8000,
         });
         // A no-fill is a normal outcome, not an error to log.
         expect(mockLogService.error).not.toHaveBeenCalled();
+      });
+
+      it("puts copy buttons on the failure toast and ignores a second click", async () => {
+        mockCipher.login = { username: "minxiangnan", password: "secret-value" } as any;
+        fillOutcome = { outcome: AutofillOutcome.Absent };
+        let release: (value: unknown) => void = () => undefined;
+        jest.spyOn(BrowserApi, "sendMessageWithResponse").mockImplementation(
+          () =>
+            new Promise((resolve) => {
+              release = resolve;
+            }),
+        );
+
+        const first = service.doAutofill(mockCipher);
+        const second = await service.doAutofill(mockCipher);
+        expect(second).toBe(false);
+        expect(mockToastService.showToast).not.toHaveBeenCalled();
+
+        release({ result: fillOutcome });
+        expect(await first).toBe(false);
+        expect(mockToastService.showToast).toHaveBeenCalledTimes(1);
+        const toast = mockToastService.showToast.mock.calls[0][0];
+        expect(toast.actions).toHaveLength(2);
+        toast.actions[0].run();
+        toast.actions[1].run();
+        expect(mockPlatformUtilsService.copyToClipboard).toHaveBeenCalledWith(
+          "minxiangnan",
+          expect.anything(),
+        );
+        expect(mockPlatformUtilsService.copyToClipboard).toHaveBeenCalledWith(
+          "secret-value",
+          expect.anything(),
+        );
       });
 
       it("should return false and surface an error toast if the background fill dispatch rejects unexpectedly", async () => {
@@ -382,6 +416,7 @@ describe("VaultPopupAutofillService", () => {
           variant: "error",
           title: null,
           message: mockI18nService.t("autofillError"),
+          timeout: 8000,
         });
       });
 
@@ -396,6 +431,7 @@ describe("VaultPopupAutofillService", () => {
           variant: "error",
           title: null,
           message: mockI18nService.t("autofillError"),
+          timeout: 8000,
         });
       });
 
@@ -408,6 +444,7 @@ describe("VaultPopupAutofillService", () => {
           variant: "error",
           title: null,
           message: mockI18nService.t("autofillError"),
+          timeout: 8000,
         });
       });
 
@@ -436,6 +473,7 @@ describe("VaultPopupAutofillService", () => {
           variant: "error",
           title: null,
           message: mockI18nService.t("autofillError"),
+          timeout: 8000,
         });
         expect(result).toBe(false);
       });
@@ -548,6 +586,7 @@ describe("VaultPopupAutofillService", () => {
           variant: "error",
           title: null,
           message: mockI18nService.t("autofillError"),
+          timeout: 8000,
         });
       });
 

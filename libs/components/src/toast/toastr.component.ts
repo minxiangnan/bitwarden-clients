@@ -15,6 +15,7 @@ import { ToastComponent } from "./toast.component";
       [variant]="options?.payload?.variant"
       [message]="options?.payload?.message"
       [compact]="!!options?.payload?.compact"
+      [actions]="options?.payload?.actions ?? []"
       [progressWidth]="width()"
       (onClose)="remove()"
     ></bit-toast>

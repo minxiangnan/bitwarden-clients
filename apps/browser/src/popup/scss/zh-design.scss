@@ -510,12 +510,36 @@ bit-dialog section {
   color: var(--zh-ink) !important;
 }
 
+/* The popup uses toast-top-full-width, which pins the container to
+   --bit-toast-top and covers the search field. Park that container above
+   the tab bar instead. Compact success toasts position themselves. */
+bit-toast-container .toast-container.toast-top-full-width {
+  top: auto !important;
+  bottom: 4.25rem !important;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: auto;
+  max-width: calc(100% - 16px);
+}
+
+bit-toast-container .toast-container.toast-top-full-width .ngx-toastr:not(.bit-toast-compact) {
+  width: 100%;
+  max-width: 100%;
+  margin-left: 0;
+  margin-right: 0;
+}
+
 bit-toast > div:not([data-testid="toast-compact"]) {
   border-radius: 12px !important;
   background: var(--zh-surface) !important;
   border: 1px solid var(--zh-line);
   box-shadow: var(--zh-shadow) !important;
   color: var(--zh-ink) !important;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 bit-bottom-navigation footer {

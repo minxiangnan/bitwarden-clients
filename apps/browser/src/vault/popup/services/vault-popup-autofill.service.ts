@@ -287,6 +287,9 @@ export class VaultPopupAutofillService {
     this._currentPageDetails$.subscribe();
   }
 
+  /** Set before the first await so a second click on the same row cannot toast twice. */
+  private fillInFlight = false;
+
   private async _internalDoAutofill(
     cipher: CipherView,
     tab: chrome.tabs.Tab,
@@ -301,11 +304,7 @@ export class VaultPopupAutofillService {
     }
 
     if (tab == null) {
-      this.toastService.showToast({
-        variant: "error",
-        title: null,
-        message: this.i18nService.t("autofillError"),
-      });
+      this._reportAutofillFailure(cipher);
       return false;
     }
 
@@ -316,7 +315,7 @@ export class VaultPopupAutofillService {
       }>("fillCipherForPopup", { tabId: tab.id, tabUrl: tab.url, cipherId: cipher.id });
       const fillResult = response?.result;
       if (!fillResult || !didFillOccur(fillResult)) {
-        this._reportAutofillFailure();
+        this._reportAutofillFailure(cipher);
         return false;
       }
 
@@ -327,12 +326,12 @@ export class VaultPopupAutofillService {
       // An absent fill placed no credential, so it is reported as the failure it is even when
       // copying the code mitigated it.
       if (fillResult.outcome !== AutofillOutcome.Filled) {
-        this._reportAutofillFailure();
+        this._reportAutofillFailure(cipher);
         return false;
       }
     } catch (e: unknown) {
       // unexpected error occurred during autofill
-      this._reportAutofillFailure(e);
+      this._reportAutofillFailure(cipher, e);
       return false;
     }
 
@@ -340,15 +339,34 @@ export class VaultPopupAutofillService {
     return true;
   }
 
-  private _reportAutofillFailure(e?: unknown) {
-    if (e) {
-      this.logService.error(e);
+  private _reportAutofillFailure(cipher: CipherView, error?: unknown) {
+    if (error) {
+      this.logService.error(error);
     }
+
+    const username = cipher.login?.username?.trim();
+    const password = cipher.login?.password;
+    const actions = [
+      username
+        ? {
+            label: this.i18nService.t("copyUsername"),
+            run: () => this.platformUtilService.copyToClipboard(username, { window }),
+          }
+        : null,
+      password
+        ? {
+            label: this.i18nService.t("copyPassword"),
+            run: () => this.platformUtilService.copyToClipboard(password, { window }),
+          }
+        : null,
+    ].filter((action) => action != null);
 
     this.toastService.showToast({
       variant: "error",
       title: null,
       message: this.i18nService.t("autofillError"),
+      timeout: 8000,
+      ...(actions.length ? { actions } : {}),
     });
   }
 
@@ -399,15 +417,23 @@ export class VaultPopupAutofillService {
     closePopup = true,
     skipPasswordReprompt = false,
   ): Promise<boolean> {
-    const tab = await firstValueFrom(this.currentAutofillTab$);
-
-    const filled = await this._internalDoAutofill(cipher, tab, skipPasswordReprompt);
-
-    if (filled && closePopup) {
-      await this._closePopup(cipher, tab);
+    if (this.fillInFlight) {
+      return false;
     }
+    this.fillInFlight = true;
+    try {
+      const tab = await firstValueFrom(this.currentAutofillTab$);
 
-    return filled;
+      const filled = await this._internalDoAutofill(cipher, tab, skipPasswordReprompt);
+
+      if (filled && closePopup) {
+        await this._closePopup(cipher, tab);
+      }
+
+      return filled;
+    } finally {
+      this.fillInFlight = false;
+    }
   }
 
   /**

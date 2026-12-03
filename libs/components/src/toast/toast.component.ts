@@ -5,6 +5,8 @@ import { I18nPipe } from "@bitwarden/ui-common";
 import { IconButtonModule } from "../icon-button";
 import { TypographyModule } from "../typography";
 
+import { type ToastAction } from "./toast.service";
+
 export type ToastVariant = "success" | "error" | "info" | "warning";
 
 const variants: Record<ToastVariant, { icon: string; bgColor: string }> = {
@@ -57,6 +59,9 @@ export class ToastComponent {
    * A one-line capsule for short success notices. No close button and no progress bar.
    */
   readonly compact = input(false);
+
+  /** Optional buttons, rendered under the message. */
+  readonly actions = input<readonly ToastAction[]>([]);
 
   protected readonly iconClass = computed(() => variants[this.variant()].icon);
 

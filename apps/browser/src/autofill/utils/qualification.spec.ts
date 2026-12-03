@@ -11,6 +11,7 @@ import {
   isNonLoginUsernameField,
   isAmbiguousFieldNonLogin,
   KeywordMatchMode,
+  subAccountFieldValues,
 } from "./qualification";
 
 function neutralField(overrides = {}) {
@@ -484,5 +485,114 @@ describe("isAmbiguousFieldNonLogin", () => {
     });
 
     expect(isAmbiguousFieldNonLogin(field, pageDetails)).toBe(false);
+  });
+});
+
+describe("subAccountFieldValues", () => {
+  function page(fields: ReturnType<typeof neutralField>[]) {
+    return createAutofillPageDetailsMock({ fields });
+  }
+
+  const password = () =>
+    neutralField({
+      opid: "password",
+      type: "password",
+      htmlID: "password",
+      htmlName: "password",
+      placeholder: "密码",
+      elementNumber: 3,
+    });
+
+  it("splits 子用户名@主账号 across the two boxes before the password", () => {
+    const account = neutralField({
+      opid: "owner",
+      htmlID: "owner",
+      htmlName: "ownerUin",
+      placeholder: "主账号 ID",
+      elementNumber: 1,
+    });
+    const user = neutralField({
+      opid: "sub",
+      htmlID: "sub",
+      htmlName: "username",
+      placeholder: "子用户名",
+      elementNumber: 2,
+    });
+
+    expect(
+      subAccountFieldValues(
+        page([account, user, password()]),
+        password(),
+        "minxiangnan@100048904276",
+      ),
+    ).toEqual({
+      account,
+      user,
+      accountValue: "100048904276",
+      userValue: "minxiangnan",
+    });
+  });
+
+  it("keeps a single combined Tencent box as the whole username", () => {
+    const combined = neutralField({
+      opid: "login",
+      placeholder: "<子用户名>@<主账号 ID> 或 <子用户名>@<主账号别名>",
+      elementNumber: 1,
+    });
+
+    expect(
+      subAccountFieldValues(page([combined, password()]), password(), "minxiangnan@100048904276"),
+    ).toBeNull();
+  });
+
+  it("splits a Huawei tenant and username", () => {
+    const account = neutralField({
+      opid: "tenant",
+      placeholder: "租户名",
+      elementNumber: 1,
+    });
+    const user = neutralField({
+      opid: "user",
+      placeholder: "用户名",
+      elementNumber: 2,
+    });
+
+    expect(
+      subAccountFieldValues(page([account, user, password()]), password(), "alice@tenant-a"),
+    ).toMatchObject({
+      accountValue: "tenant-a",
+      userValue: "alice",
+    });
+  });
+
+  it("does not split an email on a page with one username box", () => {
+    const email = neutralField({
+      opid: "login",
+      htmlID: "login_field",
+      htmlName: "login",
+      placeholder: "Username or email address",
+      elementNumber: 1,
+    });
+
+    expect(
+      subAccountFieldValues(page([email, password()]), password(), "ada@example.com"),
+    ).toBeNull();
+  });
+
+  it("does not split when the stored username has no @", () => {
+    const account = neutralField({
+      opid: "owner",
+      placeholder: "主账号 ID",
+      elementNumber: 1,
+    });
+    const user = neutralField({
+      opid: "sub",
+      placeholder: "子用户名",
+      elementNumber: 2,
+    });
+
+    expect(
+      subAccountFieldValues(page([account, user, password()]), password(), "minxiangnan"),
+    ).toBeNull();
   });
 });

@@ -94,6 +94,8 @@ export abstract class AutofillService {
     frameId?: number,
     triggeringOnPageLoad?: boolean,
   ) => Promise<void>;
+  /** Re-injects the collector into every frame after a fill found nothing. */
+  reinjectAutofillScripts!: (tab: chrome.tabs.Tab) => Promise<void>;
   /** Non-null asserted. */
   getFormsWithPasswordFields!: (pageDetails: AutofillPageDetails) => FormData[];
   /**

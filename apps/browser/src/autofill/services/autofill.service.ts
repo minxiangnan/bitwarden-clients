@@ -63,6 +63,7 @@ import {
   isNonLoginUsernameField,
   isSearchLikeField,
   nearestVisibleTextFieldBeforePassword,
+  subAccountFieldValues,
   KeywordMatchMode,
 } from "../utils/qualification";
 
@@ -292,7 +293,11 @@ export default class AutofillService implements AutofillServiceInterface {
     if (!triggeringOnPageLoad) {
       await this.scriptInjectorService.inject({
         tabId,
-        injectDetails: { file: "content/content-message-handler.js", runAt: "document_start" },
+        injectDetails: {
+          file: "content/content-message-handler.js",
+          runAt: "document_start",
+          frame: frameId,
+        },
       });
     }
 
@@ -538,6 +543,14 @@ export default class AutofillService implements AutofillServiceInterface {
 
         if (!fillScript || !fillScript.script || !fillScript.script.length) {
           return AutofillOutcome.Absent;
+        }
+
+        // The user already chose the item. confirm() inside the iframe has no
+        // user gesture for a popup, menu, or shortcut fill, so it returns false
+        // and the values never land. Page-load fills leave the flag set and are
+        // still refused below.
+        if (fillScript.untrustedIframe && options.allowUntrustedIframe) {
+          fillScript.untrustedIframe = false;
         }
 
         if (
@@ -1282,7 +1295,7 @@ export default class AutofillService implements AutofillServiceInterface {
 
       filledFields[uOpid] = u;
       loginFieldFilled = true;
-      const usernameVal = login.username;
+      const usernameVal = this.usernameValueForField(pageDetails, passwords, login.username, u);
       if (usernameVal != null) {
         AutofillService.fillByOpid(fillScript, u, usernameVal);
       }
@@ -1290,6 +1303,30 @@ export default class AutofillService implements AutofillServiceInterface {
         formElementsSet.add(u.form);
       }
     });
+
+    const subAccount =
+      passwords[0] && login.username
+        ? subAccountFieldValues(pageDetails, passwords[0], login.username)
+        : null;
+    if (subAccount) {
+      for (const part of [
+        { field: subAccount.account, value: subAccount.accountValue },
+        { field: subAccount.user, value: subAccount.userValue },
+      ]) {
+        if (part.field.opid == null) {
+          continue;
+        }
+        if (Object.prototype.hasOwnProperty.call(filledFields, part.field.opid)) {
+          continue;
+        }
+        filledFields[part.field.opid] = part.field;
+        loginFieldFilled = true;
+        AutofillService.fillByOpid(fillScript, part.field, part.value);
+        if (part.field.form != null) {
+          formElementsSet.add(part.field.form);
+        }
+      }
+    }
 
     passwords.forEach((p) => {
       if (p.opid == null) {
@@ -2899,6 +2936,33 @@ export default class AutofillService implements AutofillServiceInterface {
   }
 
   /**
+   * The value to write into one username box. A sub-account page with both an
+   * account-id box and a sub-user box gets the two sides of `user@account`.
+   * Every other box gets the stored username unchanged.
+   */
+  private usernameValueForField(
+    pageDetails: AutofillPageDetails,
+    passwords: AutofillField[],
+    username: string | null | undefined,
+    field: AutofillField,
+  ): string | null {
+    if (username == null) {
+      return null;
+    }
+    const plan = passwords[0] ? subAccountFieldValues(pageDetails, passwords[0], username) : null;
+    if (!plan || field.opid == null) {
+      return username;
+    }
+    if (field.opid === plan.user.opid) {
+      return plan.userValue;
+    }
+    if (field.opid === plan.account.opid) {
+      return plan.accountValue;
+    }
+    return username;
+  }
+
+  /**
    * Accepts a pageDetails object with a list of fields and returns a list of
    * fields that are likely to be username fields.
    * @param {AutofillPageDetails} pageDetails
@@ -3294,6 +3358,30 @@ export default class AutofillService implements AutofillServiceInterface {
     }, 100);
 
     return false;
+  }
+
+  /**
+   * Injects the collector into every frame of one tab. A page that was open
+   * when the extension reloaded, or a login form inside a cross-origin iframe,
+   * has no listener until this runs. Manual fill calls it once and tries again.
+   */
+  async reinjectAutofillScripts(tab: chrome.tabs.Tab): Promise<void> {
+    const tabId = tab?.id;
+    if (tabId == null || !tab.url?.startsWith("http")) {
+      return;
+    }
+    let frameIds = [0];
+    try {
+      const frames = await BrowserApi.getAllFrameDetails(tabId);
+      if (frames?.length) {
+        frameIds = frames.map((frame) => frame.frameId);
+      }
+    } catch {
+      frameIds = [0];
+    }
+    for (const frameId of frameIds) {
+      await this.injectAutofillScripts(tab, frameId, false);
+    }
   }
 
   /**
