@@ -1633,17 +1633,6 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
   }
 
   /**
-   * Checks if there is more than one TOTP element being displayed.
-   *
-   * @returns {boolean} - Returns true if more than one TOTP element is displayed, otherwise false.
-   */
-  private multipleTotpElements(): boolean {
-    return (
-      this.ciphers.filter((cipher) => cipher.login?.totpField && cipher.login?.totp).length > 1
-    );
-  }
-
-  /**
    * Builds a TOTP element for a given TOTP code.
    *
    * @param totp - The TOTP code to display.
@@ -1669,7 +1658,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
 
     containerElement.appendChild(totpHeading);
 
-    if (this.multipleTotpElements() && username) {
+    if (username) {
       const usernameSubtitle = this.buildCipherSubtitleElement(username);
       if (usernameSubtitle) {
         containerElement.appendChild(usernameSubtitle);

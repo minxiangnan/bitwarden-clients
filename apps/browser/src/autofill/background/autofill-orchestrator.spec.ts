@@ -20,6 +20,7 @@ import {
 } from "../services/abstractions/autofill-lifecycle.service";
 import { AutofillService, PageDetail } from "../services/abstractions/autofill.service";
 import { DefaultFillCipherPolicy } from "../services/default-fill-cipher-policy";
+import { clearRecentLogins, recallLogin, rememberLogin } from "../services/recent-login-memory";
 import {
   createAutofillFieldMock,
   createAutofillPageDetailsMock,
@@ -1349,6 +1350,37 @@ describe("DefaultAutofillOrchestrator", () => {
       expect(cipherService.getLastUsedForUrl).toHaveBeenCalled();
     });
 
+    it("uses the remembered login when a keyboard fill lands on a second-factor page", async () => {
+      const tab = createChromeTabMock({ id: 1, url: DEFAULT_URL });
+      const details = secondFactorDetails();
+      const pd = createPageDetailMock({ tab, frameId: 0, details });
+      const remembered = makeCipher(CipherType.Login, {
+        id: "remembered",
+        login: {
+          username: "minxiangnan@100048904276",
+          totp: "seed",
+        } as unknown as CipherView["login"],
+      });
+      const rotated = makeCipher(CipherType.Login, { id: "rotated" });
+      rememberLogin(1, DEFAULT_URL, "remembered", NOW);
+      cipherService.getAllDecryptedForIds.mockResolvedValue([remembered]);
+      jest.spyOn(fillCipherPolicy, "nextCipherForUrl").mockResolvedValue(rotated);
+      autofillService.collectPageDetailsFromTab$.mockReturnValue(of([pd]));
+      autofillService.doAutoFill.mockResolvedValue({ outcome: AutofillOutcome.Filled });
+
+      autofillOrchestrator.autofillActiveTabFromCommand(tab);
+      await flushPromises();
+
+      expect(autofillService.doAutoFill).toHaveBeenCalledWith(
+        expect.objectContaining({
+          cipher: remembered,
+          allowTotpAutofill: true,
+          autoSubmitLogin: false,
+        }),
+      );
+      clearRecentLogins();
+    });
+
     it("never uses the user fill rotation for an auto-submit fill", async () => {
       const pd = pageDetail(1, 0);
       autofillService.collectPageDetailsFromTab$.mockReturnValue(of([pd]));
@@ -1360,4 +1392,115 @@ describe("DefaultAutofillOrchestrator", () => {
       expect(cipherService.getLastUsedForUrl).toHaveBeenCalled();
     });
   });
+
+  describe("second factor fill", () => {
+    const account = makeCipher(CipherType.Login, {
+      id: "account",
+      login: {
+        username: "minxiangnan@100048904276",
+        totp: "seed",
+      } as unknown as CipherView["login"],
+    });
+
+    beforeEach(() => {
+      clearRecentLogins();
+      cipherService.getAllDecryptedForIds.mockResolvedValue([account]);
+      cipherService.getAllDecryptedForUrl.mockResolvedValue([account]);
+      autofillService.doAutoFill.mockResolvedValue({ outcome: AutofillOutcome.Filled });
+      jest
+        .spyOn(BrowserApi, "getTabFromCurrentWindow")
+        .mockResolvedValue(createChromeTabMock({ id: 1, url: DEFAULT_URL }));
+    });
+
+    afterEach(() => {
+      clearRecentLogins();
+    });
+
+    it("fills the remembered account and does not fill again immediately", async () => {
+      rememberLogin(1, DEFAULT_URL, "account", NOW);
+      const tab = createChromeTabMock({ id: 1, url: DEFAULT_URL });
+
+      await autofillOrchestrator.fillSecondFactor(tab, secondFactorDetails());
+      await autofillOrchestrator.fillSecondFactor(tab, secondFactorDetails());
+
+      expect(autofillService.doAutoFill).toHaveBeenCalledTimes(1);
+      expect(autofillService.doAutoFill).toHaveBeenCalledWith(
+        expect.objectContaining({
+          cipher: account,
+          allowTotpAutofill: true,
+          autoSubmitLogin: false,
+        }),
+      );
+    });
+
+    it("fills the one login named on the page when nothing was remembered", async () => {
+      const tab = createChromeTabMock({ id: 1, url: DEFAULT_URL });
+
+      await autofillOrchestrator.fillSecondFactor(tab, secondFactorDetails());
+
+      expect(autofillService.doAutoFill).toHaveBeenCalledWith(
+        expect.objectContaining({ cipher: account }),
+      );
+    });
+
+    it("does not guess when two logins match the page", async () => {
+      cipherService.getAllDecryptedForUrl.mockResolvedValue([
+        account,
+        makeCipher(CipherType.Login, {
+          id: "other",
+          login: {
+            username: "minxiangnan@100048904276",
+            totp: "other",
+          } as unknown as CipherView["login"],
+        }),
+      ]);
+      const tab = createChromeTabMock({ id: 1, url: DEFAULT_URL });
+
+      await autofillOrchestrator.fillSecondFactor(tab, secondFactorDetails());
+
+      expect(autofillService.doAutoFill).not.toHaveBeenCalled();
+    });
+
+    it("remembers the cipher after a login fill", async () => {
+      const tab = createChromeTabMock({ id: 1, url: DEFAULT_URL });
+      const pd = createPageDetailMock({ tab, frameId: 0 });
+      await autofillOrchestrator.fillCipher({
+        tab,
+        cipher: account,
+        pageDetails: [pd],
+        fillNewPassword: true,
+        allowTotpAutofill: true,
+      });
+
+      expect(recallLogin(1, DEFAULT_URL, NOW)).toBe("account");
+    });
+  });
 });
+
+function secondFactorDetails() {
+  return createAutofillPageDetailsMock({
+    url: "https://jest-testing-website.com",
+    title: "登录二次验证",
+    visibleText: "登录账号 minxiangnan(100048911616) 属于 100048904276 Authenticator",
+    fields: [0, 1, 2, 3, 4, 5].map((index) =>
+      createAutofillFieldMock({
+        opid: `d${index}`,
+        htmlID: `d${index}`,
+        htmlName: `d${index}`,
+        htmlClass: "",
+        title: "",
+        "label-left": "",
+        "label-right": "",
+        "label-top": "",
+        "label-tag": "",
+        "label-aria": "",
+        placeholder: "",
+        autoCompleteType: "",
+        type: "text",
+        viewable: true,
+        maxLength: 1,
+        elementNumber: index,
+      }),
+    ),
+  });
+}

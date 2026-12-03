@@ -65,6 +65,23 @@ describe("decideLoginPrompt", () => {
     ).toEqual({ action: "update", cipherIds: ["ada"], password: "new-pass" });
   });
 
+  it("does not save when the sub-user box matches the saved user@owner and the password matches", () => {
+    expect(
+      decideLoginPrompt({
+        ciphers: [login("tencent", "probe@100048904276", "saved-pass")],
+        username: "probe",
+        password: "saved-pass",
+      }),
+    ).toEqual({ action: "none" });
+    expect(
+      decideLoginPrompt({
+        ciphers: [login("tencent", "probe@100048904276", "saved-pass")],
+        username: "100048904276",
+        password: "saved-pass",
+      }),
+    ).toEqual({ action: "none" });
+  });
+
   it("does not prompt when that username already has the password", () => {
     expect(
       decideLoginPrompt({

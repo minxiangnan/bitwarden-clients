@@ -2022,6 +2022,77 @@ describe("AutofillService", () => {
       expect(value).toBeNull();
     });
 
+    it("fills one digit per box on a second-factor page and does not submit", async () => {
+      const clear = {
+        htmlClass: "",
+        title: "",
+        "label-left": "",
+        "label-right": "",
+        "label-top": "",
+        "label-tag": "",
+        "label-aria": "",
+        placeholder: "",
+        autoCompleteType: "",
+        form: "mfa",
+        viewable: true,
+        type: "text",
+        maxLength: 1,
+      };
+      pageDetails = createAutofillPageDetailsMock({
+        title: "登录二次验证",
+        visibleText: "您已开启登录保护 Authenticator",
+        fields: [0, 1, 2, 3, 4, 5].map((index) =>
+          createAutofillFieldMock({
+            ...clear,
+            opid: `d${index}`,
+            htmlID: `d${index}`,
+            htmlName: `d${index}`,
+            elementNumber: index,
+          }),
+        ),
+      });
+      options.allowTotpAutofill = true;
+      options.canAccessTotp = true;
+      options.autoSubmitLogin = true;
+      options.resolvedTotpCode = "123456";
+      options.cipher.login.username = "minxiangnan@100048904276";
+      options.cipher.login.totp = "otpauth://totp/test?secret=SECRET";
+      fillScript.script = [];
+
+      const value = await autofillService["generateLoginFillScript"](
+        fillScript,
+        pageDetails,
+        {},
+        options,
+      );
+
+      const filled = (value?.script ?? []).filter((step) => step[0] === "fill_by_opid");
+      expect(filled).toEqual([
+        ["fill_by_opid", "d0", "1"],
+        ["fill_by_opid", "d1", "2"],
+        ["fill_by_opid", "d2", "3"],
+        ["fill_by_opid", "d3", "4"],
+        ["fill_by_opid", "d4", "5"],
+        ["fill_by_opid", "d5", "6"],
+      ]);
+      expect(value?.autosubmit).toBeNull();
+      expect(totpService.getCode$).not.toHaveBeenCalled();
+    });
+
+    it("waits for the next code when fewer than three seconds remain", async () => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date(1_700_000_008_000));
+      totpService.getCode$
+        .mockReturnValueOnce(of({ code: "111111", period: 30 }))
+        .mockReturnValueOnce(of({ code: "222222", period: 30 }));
+
+      const pending = autofillService["freshTotpCode"]("seed");
+      await jest.advanceTimersByTimeAsync(2_250);
+
+      await expect(pending).resolves.toBe("222222");
+      jest.useRealTimers();
+    });
+
     it("splits a Tencent sub-account username across the owner and sub-user boxes", async () => {
       const clear = {
         htmlClass: "",

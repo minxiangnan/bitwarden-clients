@@ -11,6 +11,7 @@ import {
   isStandaloneLoginIdentifier,
   isLoneLoginIdentifier,
   isLoginFormTextField,
+  otpTargets,
   isSearchLikeField,
   isCommentLikeField,
   isAmbiguousFieldNonLogin,
@@ -202,6 +203,11 @@ export class InlineMenuFieldQualificationService implements InlineMenuFieldQuali
     field: AutofillField,
     pageDetails: AutofillPageDetails,
   ): boolean {
+    // A second-factor box opens the menu on this fork. There is no premium gate.
+    if (otpTargets(pageDetails).some((candidate) => candidate.opid === field.opid)) {
+      return true;
+    }
+
     /**
      * Totp inline menu is available only for premium users.
      */

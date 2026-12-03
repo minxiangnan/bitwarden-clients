@@ -374,6 +374,7 @@ describe("CollectAutofillContentService", () => {
           },
         },
         actionTexts: [],
+        visibleText: "User Name Password",
         fields: [
           {
             opid: "__0",
@@ -2875,6 +2876,21 @@ describe("CollectAutofillContentService", () => {
 
       expect(textInputNonExistentAttribute).toEqual(null);
       expect(textInput.getAttribute).toHaveBeenCalledWith("non-existent-attribute");
+    });
+  });
+
+  describe("hidden one-time code inputs", () => {
+    it("collects a hidden one-time code and ignores an ordinary hidden token", () => {
+      document.body.innerHTML = `
+        <input id="token" type="hidden" name="csrf" />
+        <input id="code" type="hidden" maxlength="6" autocomplete="one-time-code" />
+      `;
+
+      const fields = collectAutofillContentService["getAutofillFieldElements"]();
+      const ids = fields.map((field) => field.id);
+
+      expect(ids).toContain("code");
+      expect(ids).not.toContain("token");
     });
   });
 

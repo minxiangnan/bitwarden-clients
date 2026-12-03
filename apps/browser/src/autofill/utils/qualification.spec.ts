@@ -6,12 +6,16 @@ import {
 
 import {
   classifyHeadings,
+  cipherMatchesPageText,
   fieldContainsKeyword,
   formContainsKeyword,
   isNonLoginUsernameField,
   isAmbiguousFieldNonLogin,
+  isSecondFactorPage,
   KeywordMatchMode,
+  otpTargets,
   subAccountFieldValues,
+  usernameMatches,
 } from "./qualification";
 
 function neutralField(overrides = {}) {
@@ -594,5 +598,144 @@ describe("subAccountFieldValues", () => {
     expect(
       subAccountFieldValues(page([account, user, password()]), password(), "minxiangnan"),
     ).toBeNull();
+  });
+});
+
+describe("second factor pages", () => {
+  const box = (opid: string, elementNumber: number, overrides = {}) =>
+    neutralField({
+      opid,
+      htmlID: `digit-${opid}`,
+      htmlName: `digit-${opid}`,
+      elementNumber,
+      maxLength: 1,
+      type: "text",
+      viewable: true,
+      ...overrides,
+    });
+
+  const tencentText =
+    "登录二次验证 登录账号 minxiangnan(100048911616) 属于 100048904276 您已开启登录保护 Authenticator";
+
+  function sixBoxes() {
+    return [0, 1, 2, 3, 4, 5].map((index) => box(String(index), index));
+  }
+
+  it("treats six one-digit boxes on a second-factor page as the code", () => {
+    const details = createAutofillPageDetailsMock({
+      title: "登录二次验证",
+      visibleText: tencentText,
+      fields: sixBoxes(),
+    });
+
+    expect(isSecondFactorPage(details)).toBe(true);
+    expect(otpTargets(details).map((field) => field.opid)).toEqual(["0", "1", "2", "3", "4", "5"]);
+  });
+
+  it("does not treat digit boxes beside a login password as a code", () => {
+    const details = createAutofillPageDetailsMock({
+      title: "登录",
+      visibleText: "登录 验证码",
+      fields: [
+        ...sixBoxes(),
+        neutralField({
+          opid: "password",
+          type: "password",
+          htmlName: "password",
+          elementNumber: 6,
+          viewable: true,
+        }),
+      ],
+    });
+
+    expect(isSecondFactorPage(details)).toBe(false);
+    expect(otpTargets(details)).toEqual([]);
+  });
+
+  it("recognizes one maxlength 6 box, one-time-code, a hidden collector, and GitHub app_otp", () => {
+    const single = createAutofillPageDetailsMock({
+      title: "MFA",
+      visibleText: "虚拟 MFA 验证码",
+      fields: [
+        neutralField({
+          opid: "code",
+          htmlName: "code",
+          maxLength: 6,
+          elementNumber: 0,
+        }),
+      ],
+    });
+    const oneTime = createAutofillPageDetailsMock({
+      title: "Verify",
+      fields: [
+        neutralField({
+          opid: "otc",
+          htmlName: "otc",
+          autoCompleteType: "one-time-code",
+          elementNumber: 0,
+        }),
+      ],
+    });
+    const hidden = createAutofillPageDetailsMock({
+      title: "登录保护",
+      visibleText: "动态口令",
+      fields: [
+        neutralField({
+          opid: "hidden-code",
+          type: "hidden",
+          viewable: false,
+          maxLength: 6,
+          elementNumber: 0,
+        }),
+      ],
+    });
+    const github = createAutofillPageDetailsMock({
+      title: "Two-factor authentication",
+      fields: [
+        neutralField({
+          opid: "app",
+          htmlID: "app_otp",
+          htmlName: "app_otp",
+          elementNumber: 0,
+          maxLength: 6,
+        }),
+      ],
+    });
+
+    expect(otpTargets(single).map((field) => field.opid)).toEqual(["code"]);
+    expect(isSecondFactorPage(oneTime)).toBe(true);
+    expect(otpTargets(hidden).map((field) => field.opid)).toEqual(["hidden-code"]);
+    expect(isSecondFactorPage(github)).toBe(true);
+  });
+
+  it("matches the account printed on the page and a typed owner id", () => {
+    expect(usernameMatches("minxiangnan@100048904276", "minxiangnan")).toBe(true);
+    expect(usernameMatches("minxiangnan@100048904276", "100048904276")).toBe(true);
+    expect(usernameMatches("minxiangnan@100048904276", "100048911616")).toBe(false);
+    expect(cipherMatchesPageText("minxiangnan@100048904276", tencentText)).toBe(true);
+    expect(cipherMatchesPageText("someone@100048904276", tencentText)).toBe(false);
+  });
+
+  it("keeps a username beside a code field on the login step", () => {
+    const details = createAutofillPageDetailsMock({
+      title: "Sign in",
+      fields: [
+        neutralField({
+          opid: "email",
+          htmlID: "login-email-input",
+          htmlName: "email",
+          type: "email",
+          elementNumber: 0,
+        }),
+        neutralField({
+          opid: "otp",
+          htmlID: "login-2fa-input",
+          htmlName: "2fa",
+          elementNumber: 1,
+        }),
+      ],
+    });
+
+    expect(isSecondFactorPage(details)).toBe(false);
   });
 });

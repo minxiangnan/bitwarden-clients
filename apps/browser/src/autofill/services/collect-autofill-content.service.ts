@@ -217,6 +217,8 @@ export class CollectAutofillContentService implements CollectAutofillContentServ
     for (const type of this.ignoredInputTypes) {
       inputQuery += `:not([type="${type}"])`;
     }
+    // A second-factor page often keeps the real code box hidden and shows only a cursor.
+    inputQuery += `, input[type="hidden"][autocomplete*="one-time-code"], input[type="hidden"][maxlength]`;
 
     const selectors = [
       inputQuery,
@@ -580,7 +582,21 @@ export class CollectAutofillContentService implements CollectAutofillContentServ
       fields: autofillFieldsData,
       collectedTimestamp: Date.now(),
       actionTexts: this.collectActionTexts(),
+      visibleText: this.collectVisibleText(),
     };
+  }
+
+  /**
+   * Visible page text for second-factor detection. `innerText` omits input
+   * values, so a password typed on the page is not collected.
+   */
+  private collectVisibleText(): string {
+    const body = document.body;
+    if (!body) {
+      return "";
+    }
+    const raw = body.innerText || body.textContent || "";
+    return raw.replace(/\s+/g, " ").trim().slice(0, 1500);
   }
 
   /**
@@ -1693,6 +1709,28 @@ export class CollectAutofillContentService implements CollectAutofillContentServ
   }
 
   /**
+   * A hidden input that exists only to receive a one-time code. Ordinary hidden
+   * fields stay out of collection so a token is never treated as a login.
+   */
+  private isHiddenOneTimeCodeInput(element: HTMLInputElement): boolean {
+    if (element.type !== "hidden") {
+      return false;
+    }
+    const autocomplete = (element.autocomplete || element.getAttribute("autocomplete") || "")
+      .toLowerCase()
+      .split(/\s+/);
+    if (autocomplete.includes("one-time-code")) {
+      return true;
+    }
+    const maxLength = element.maxLength;
+    if (maxLength >= 4 && maxLength <= 8) {
+      return true;
+    }
+    const hint = `${element.name} ${element.id} ${element.getAttribute("aria-label") || ""}`;
+    return /otp|totp|mfa|2fa|one-time|验证码/i.test(hint);
+  }
+
+  /**
    * Checks if the passed node is a form field element. Mirrors the filter used
    * by the heuristic collection pass: excludes ignored input types and
    * `data-bwignore` elements.
@@ -1715,6 +1753,13 @@ export class CollectAutofillContentService implements CollectAutofillContentServ
     const nodeIsValidInputElement =
       nodeTagName === "input" && !this.ignoredInputTypes.has((element as HTMLInputElement).type);
     if (nodeIsValidInputElement && !nodeHasBwIgnoreAttribute) {
+      return true;
+    }
+    if (
+      nodeTagName === "input" &&
+      !nodeHasBwIgnoreAttribute &&
+      this.isHiddenOneTimeCodeInput(element as HTMLInputElement)
+    ) {
       return true;
     }
 

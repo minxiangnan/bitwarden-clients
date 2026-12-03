@@ -353,11 +353,25 @@ function isVisibleLoginTextField(field: AutofillField): boolean {
   if (field.autoCompleteType === "one-time-code") {
     return false;
   }
+  // One digit per box. Those are a code, not a username, even when the
+  // heading says 登录.
+  if (field.maxLength === 1) {
+    return false;
+  }
   if (
     fieldContainsKeyword(field, [
       ...AutoFillConstants.TotpFieldNames,
       ...AutoFillConstants.RecoveryCodeFieldNames,
     ])
+  ) {
+    return false;
+  }
+  if (
+    fieldContainsKeyword(
+      field,
+      AutoFillConstants.AbbreviatedTotpFieldNames,
+      KeywordMatchMode.MatchesToken,
+    )
   ) {
     return false;
   }
@@ -691,4 +705,190 @@ export function isAmbiguousFieldNonLogin(
   }
 
   return anyFieldInFormMatches(field, pageDetails, keywords);
+}
+
+const SECOND_FACTOR_TEXT =
+  /二次验证|两步验证|登录保护|虚拟\s*mfa|动态口令|authenticator|two[-\s]?factor|one[-\s]?time|\b2fa\b|\bmfa\b/i;
+
+const OTP_WORD = /验证码|动态口令|校验码|动态码/;
+
+function isOtpInputType(field: AutofillField): boolean {
+  return (
+    field.type === "text" ||
+    field.type === "tel" ||
+    field.type === "number" ||
+    field.type === "hidden"
+  );
+}
+
+function hasBoundedLength(field: AutofillField, min: number, max: number): boolean {
+  const length = field.maxLength;
+  return typeof length === "number" && length >= min && length <= max && length !== 999;
+}
+
+/** A field that says it wants a one-time code, by autocomplete or by name. */
+export function isExplicitOtpField(field: AutofillField): boolean {
+  if (field.autoCompleteType === "one-time-code") {
+    return true;
+  }
+  // `username` with a stray `2fa` label is still the account name.
+  if (fieldContainsKeyword(field, AutoFillConstants.UnambiguousUsernameFieldNames)) {
+    return false;
+  }
+  if (fieldContainsKeyword(field, AutoFillConstants.RecoveryCodeFieldNames)) {
+    return false;
+  }
+  if (fieldContainsKeyword(field, AutoFillConstants.TotpFieldNames)) {
+    return true;
+  }
+  return fieldContainsKeyword(
+    field,
+    AutoFillConstants.AbbreviatedTotpFieldNames,
+    KeywordMatchMode.MatchesToken,
+  );
+}
+
+function pageMentionsSecondFactor(pageDetails: AutofillPageDetails): boolean {
+  const text = `${pageDetails.title ?? ""} ${pageDetails.visibleText ?? ""}`;
+  return SECOND_FACTOR_TEXT.test(text);
+}
+
+function pageMentionsCode(pageDetails: AutofillPageDetails): boolean {
+  const text = `${pageDetails.title ?? ""} ${pageDetails.visibleText ?? ""}`;
+  return pageMentionsSecondFactor(pageDetails) || OTP_WORD.test(text);
+}
+
+function byElementNumber(left: AutofillField, right: AutofillField): number {
+  return (left.elementNumber ?? 0) - (right.elementNumber ?? 0);
+}
+
+/**
+ * Fields that should receive a TOTP on this page. A login password wins: digit
+ * boxes beside a password are a captcha, not a second factor. `autocomplete=
+ * one-time-code` and an explicit TOTP name still count.
+ */
+export function otpTargets(pageDetails: AutofillPageDetails): AutofillField[] {
+  const fields = (pageDetails.fields ?? []).filter(
+    (field) => !field.disabled && isOtpInputType(field),
+  );
+  const passwordPresent = pageHasVisibleLoginPassword(pageDetails);
+  const explicit = fields.filter((field) => field.viewable === true && isExplicitOtpField(field));
+  if (explicit.length === 1) {
+    return explicit;
+  }
+  const explicitDigits = explicit.filter((field) => field.maxLength === 1).sort(byElementNumber);
+  if (explicitDigits.length >= 4 && explicitDigits.length <= 8) {
+    return explicitDigits;
+  }
+  if (explicit.length > 1) {
+    return [explicit[0]];
+  }
+  if (passwordPresent) {
+    return [];
+  }
+
+  const digits = fields
+    .filter((field) => field.viewable === true && field.maxLength === 1)
+    .sort(byElementNumber);
+  if (digits.length >= 4 && digits.length <= 8) {
+    return digits;
+  }
+
+  const single = fields.filter((field) => field.viewable === true && hasBoundedLength(field, 4, 8));
+  if (single.length === 1 && pageMentionsCode(pageDetails)) {
+    return single;
+  }
+
+  if (!pageMentionsCode(pageDetails) || digits.length > 0) {
+    return [];
+  }
+  const hidden = fields.filter(
+    (field) =>
+      field.viewable !== true &&
+      (hasBoundedLength(field, 4, 8) ||
+        field.autoCompleteType === "one-time-code" ||
+        isExplicitOtpField(field)),
+  );
+  return hidden.length === 1 ? hidden : [];
+}
+
+/**
+ * A page whose job is to collect a second factor. A visible login password
+ * means this is still the login form.
+ */
+export function isSecondFactorPage(pageDetails: AutofillPageDetails | null | undefined): boolean {
+  if (!pageDetails || pageHasVisibleLoginPassword(pageDetails)) {
+    return false;
+  }
+  const targets = otpTargets(pageDetails);
+  if (!targets.length) {
+    return false;
+  }
+  const splitBoxes = targets.length >= 4 && targets.every((field) => field.maxLength === 1);
+  if (splitBoxes) {
+    return true;
+  }
+  // A username next to a code, with no second-factor copy, is still the login step.
+  const accountField = (pageDetails.fields ?? []).some(
+    (field) => isVisibleLoginTextField(field) && !isExplicitOtpField(field),
+  );
+  if (accountField && !pageMentionsSecondFactor(pageDetails)) {
+    return false;
+  }
+  if (targets.some((field) => isExplicitOtpField(field))) {
+    return true;
+  }
+  return pageMentionsCode(pageDetails);
+}
+
+/**
+ * The typed account is the saved username, or the user or owner id on either
+ * side of the first `@`.
+ */
+export function usernameMatches(
+  stored: string | null | undefined,
+  typed: string | null | undefined,
+): boolean {
+  const saved = (stored ?? "").trim().toLowerCase();
+  const entered = (typed ?? "").trim().toLowerCase();
+  if (!saved || !entered) {
+    return false;
+  }
+  if (saved === entered) {
+    return true;
+  }
+  const at = saved.indexOf("@");
+  if (at <= 0) {
+    return false;
+  }
+  const user = saved.slice(0, at);
+  const account = saved.slice(at + 1);
+  return entered === user || entered === account;
+}
+
+/**
+ * The saved username appears in the page text. A `user@owner` login matches
+ * when both parts are on the page, so a parenthetical sub-user id is not required.
+ */
+export function cipherMatchesPageText(
+  username: string | null | undefined,
+  text: string | null | undefined,
+): boolean {
+  const saved = (username ?? "").trim().toLowerCase();
+  const haystack = (text ?? "").toLowerCase();
+  if (!saved || !haystack) {
+    return false;
+  }
+  if (haystack.includes(saved)) {
+    return true;
+  }
+  const at = saved.indexOf("@");
+  if (at <= 0) {
+    return saved.length >= 4 && haystack.includes(saved);
+  }
+  const user = saved.slice(0, at);
+  const account = saved.slice(at + 1);
+  return (
+    user.length >= 2 && account.length >= 4 && haystack.includes(user) && haystack.includes(account)
+  );
 }

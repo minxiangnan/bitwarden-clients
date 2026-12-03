@@ -337,7 +337,10 @@ import {
 
 import { ExtensionAuthRequestAnsweringService } from "../auth/services/auth-request-answering/extension-auth-request-answering.service";
 import { AuthStatusBadgeUpdaterService } from "../auth/services/auth-status-badge-updater.service";
-import { createAuthenticatorTotpLookup } from "../authenticator/authenticator-autofill";
+import {
+  createAuthenticatorCipherLookup,
+  createAuthenticatorTotpLookup,
+} from "../authenticator/authenticator-autofill";
 import { steamCode } from "../authenticator/authenticator-codes";
 import { clipboardClearMs } from "../authenticator/clipboard-delay";
 import { AutofillOrchestrator } from "../autofill/background/abstractions/autofill-orchestrator";
@@ -1411,6 +1414,15 @@ export default class MainBackground {
       logService: this.logService,
     });
     this.autofillService.setAuthenticatorTotpLookup(this.authenticatorTotpLookup);
+    this.autofillService.setAuthenticatorCipherLookup(
+      createAuthenticatorCipherLookup({
+        accountService: this.accountService,
+        stateProvider: this.stateProvider,
+        keyService: this.keyService,
+        encryptService: this.encryptService,
+        logService: this.logService,
+      }),
+    );
     this.autofillOrchestrator = new DefaultAutofillOrchestrator(
       this.autofillLifecycleService,
       this.autofillService,

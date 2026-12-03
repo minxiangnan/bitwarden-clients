@@ -94,6 +94,7 @@ import AutofillField from "../models/autofill-field";
 import { AutofillService, PageDetail } from "../services/abstractions/autofill.service";
 import { CipherUse, FillCipherPolicy } from "../services/abstractions/fill-cipher-policy";
 import { InlineMenuFieldQualificationService } from "../services/abstractions/inline-menu-field-qualifications.service";
+import { recallLogin } from "../services/recent-login-memory";
 import { didFillOccur, shouldAutoCopyTotp } from "../types/fill-result";
 import {
   areKeyValuesNull,
@@ -104,6 +105,7 @@ import {
   specialCharacterToKeyMap,
 } from "../utils";
 import { trackGeneratedCredential } from "../utils/credential-history-utils";
+import { isSecondFactorPage, otpTargets } from "../utils/qualification";
 import { getSubFrameUrlVariations } from "../utils/url-variations";
 
 import { AutofillOrchestrator } from "./abstractions/autofill-orchestrator";
@@ -176,6 +178,10 @@ export class OverlayBackground implements OverlayBackgroundInterface {
   private inlineMenuListPort: chrome.runtime.Port | null = null;
   private inlineMenuListMessageConnectorPort: chrome.runtime.Port | null = null;
   private inlineMenuCiphers: Map<string, CipherView> = new Map();
+  /** Seeds from a linked authenticator row, keyed by cipher id, for the current menu. */
+  private totpSeedOverrides = new Map<string, string>();
+  /** Last time a second-factor collect on this tab and URL started a fill. */
+  private secondFactorAttemptAt = new Map<string, number>();
   private inlineMenuFido2Credentials: Set<string> = new Set();
   private inlineMenuPageTranslations: Record<string, string> | null = null;
   private inlineMenuPosition: InlineMenuPosition = {};
@@ -541,7 +547,10 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       this.storeInlineMenuFido2Credentials$.next(tabId);
     }
 
-    const ciphersViews = await this.getCipherViews(currentTab, updateAllCipherTypes);
+    const ciphersViews = await this.ciphersForFocusedField(
+      await this.getCipherViews(currentTab, updateAllCipherTypes),
+      currentTab,
+    );
     for (let cipherIndex = 0; cipherIndex < ciphersViews.length; cipherIndex++) {
       this.inlineMenuCiphers.set(`inline-menu-cipher-${cipherIndex}`, ciphersViews[cipherIndex]);
     }
@@ -910,8 +919,9 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     };
 
     if (cipher.type === CipherType.Login) {
-      const totpResponse = cipher.login?.totp
-        ? await firstValueFrom(this.totpService.getCode$(cipher.login.totp))
+      const totpSeed = cipher.login?.totp || this.totpSeedOverrides.get(cipher.id);
+      const totpResponse = totpSeed
+        ? await firstValueFrom(this.totpService.getCode$(totpSeed))
         : undefined;
 
       const fido2Cred = cipher.login.fido2Credentials?.[0];
@@ -1024,6 +1034,10 @@ export class OverlayBackground implements OverlayBackgroundInterface {
    * Identifies whether the inline menu is being shown on an account creation field.
    */
   private shouldShowInlineMenuAccountCreation(): boolean {
+    if (this.isTotpFieldForCurrentField()) {
+      return false;
+    }
+
     if (this.focusedFieldMatchesFillType(InlineMenuFillTypes.AccountCreationUsername)) {
       return true;
     }
@@ -1165,10 +1179,10 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       this.pageDetailsForTab[tabId] = new Map([
         [frameId, { frameId, tab: sender.tab, details: message.details }],
       ]);
-      return;
+    } else {
+      pageDetailsMap.set(frameId, { frameId, tab: sender.tab, details: message.details });
     }
-
-    pageDetailsMap.set(frameId, { frameId, tab: sender.tab, details: message.details });
+    void this.maybeAutofillSecondFactor(sender.tab, frameId, message.details);
   }
 
   /**
@@ -1803,12 +1817,75 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     const pageDetailsMap = this.pageDetailsForTab[currentTabId];
     const pageDetails = pageDetailsMap?.get(currentFrameId);
 
-    const fields = pageDetails?.details?.fields || [];
-    const totpFields = fields.filter((f: AutofillField) =>
+    const details = pageDetails?.details;
+    if (details) {
+      const targets = otpTargets(details);
+      if (targets.length) {
+        return targets;
+      }
+    }
+    const fields = details?.fields || [];
+    return fields.filter((f: AutofillField) =>
       this.inlineMenuFieldQualificationService.isTotpField(f),
     );
+  }
 
-    return totpFields;
+  /**
+   * On a code field, the menu lists logins that have a TOTP and puts the
+   * account from the previous step first. Cards and plain logins stay out.
+   */
+  private async ciphersForFocusedField(
+    ciphers: CipherView[],
+    tab: chrome.tabs.Tab,
+  ): Promise<CipherView[]> {
+    if (!this.isTotpFieldForCurrentField()) {
+      this.totpSeedOverrides.clear();
+      return ciphers;
+    }
+    this.totpSeedOverrides.clear();
+    const remembered = tab.id != null && tab.url ? recallLogin(tab.id, tab.url) : null;
+    const kept: CipherView[] = [];
+    for (const cipher of ciphers) {
+      if (cipher.type !== CipherType.Login || !cipher.login) {
+        continue;
+      }
+      const seed = await this.autofillService.seedForCipher(
+        cipher,
+        cipher.id != null && cipher.id === remembered ? tab.url : undefined,
+      );
+      if (!seed) {
+        continue;
+      }
+      if (!cipher.login.totp && cipher.id) {
+        this.totpSeedOverrides.set(cipher.id, seed);
+      }
+      kept.push(cipher);
+    }
+    if (remembered) {
+      kept.sort((left, right) => Number(right.id === remembered) - Number(left.id === remembered));
+    }
+    return kept;
+  }
+
+  private async maybeAutofillSecondFactor(
+    tab: chrome.tabs.Tab,
+    frameId: number,
+    details: Parameters<AutofillOrchestrator["fillSecondFactor"]>[1],
+  ): Promise<void> {
+    if (!isSecondFactorPage(details) || tab.id == null) {
+      return;
+    }
+    const key = `${tab.id}|${details.url || tab.url || ""}`;
+    const now = Date.now();
+    if (now - (this.secondFactorAttemptAt.get(key) ?? 0) < 2000) {
+      return;
+    }
+    this.secondFactorAttemptAt.set(key, now);
+    try {
+      await this.autofillOrchestrator.fillSecondFactor(tab, details, frameId);
+    } catch (error) {
+      this.logService.error(error);
+    }
   }
 
   /**

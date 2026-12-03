@@ -62,7 +62,9 @@ import {
   fieldContainsKeyword,
   isNonLoginUsernameField,
   isSearchLikeField,
+  isSecondFactorPage,
   nearestVisibleTextFieldBeforePassword,
+  otpTargets,
   subAccountFieldValues,
   KeywordMatchMode,
 } from "../utils/qualification";
@@ -83,6 +85,7 @@ import {
   IdentityAutoFillConstants,
   SshKeyAutoFillConstants,
 } from "./autofill-constants";
+import { TOTP_FILL_MIN_REMAINING_SECONDS, totpSecondsRemaining } from "./totp-freshness";
 
 /**
  * A Login cipher stores a single `login.username` that represents whatever the
@@ -103,6 +106,7 @@ export default class AutofillService implements AutofillServiceInterface {
   private openPasswordRepromptPopoutDebounce?: ReturnType<typeof setTimeout>;
   private currentlyOpeningPasswordRepromptPopout = false;
   private authenticatorTotpLookup: ((url: string) => Promise<string | null>) | null = null;
+  private authenticatorCipherLookup: ((cipherId: string) => Promise<string | null>) | null = null;
   static searchFieldNamesSet = new Set(AutoFillConstants.SearchFieldNames);
   enableInlineMenuAnimation$: Observable<boolean>;
   enableNotificationAnimation$: Observable<boolean>;
@@ -134,6 +138,47 @@ export default class AutofillService implements AutofillServiceInterface {
    */
   setAuthenticatorTotpLookup(lookup: (url: string) => Promise<string | null>): void {
     this.authenticatorTotpLookup = lookup;
+  }
+
+  setAuthenticatorCipherLookup(lookup: (cipherId: string) => Promise<string | null>): void {
+    this.authenticatorCipherLookup = lookup;
+  }
+
+  /**
+   * The seed for this login. A linked authenticator row is preferred over a
+   * URL match, which would be the same seed for every login on the host.
+   */
+  async seedForCipher(cipher: CipherView, url?: string): Promise<string | null> {
+    const direct = cipher.login?.totp?.trim();
+    if (direct) {
+      return direct;
+    }
+    if (cipher.id && this.authenticatorCipherLookup) {
+      const linked = await this.authenticatorCipherLookup(cipher.id);
+      if (linked) {
+        return linked;
+      }
+    }
+    if (url && this.authenticatorTotpLookup) {
+      return (await this.authenticatorTotpLookup(url)) ?? null;
+    }
+    return null;
+  }
+
+  /**
+   * The current code, or the next one when fewer than three seconds remain.
+   */
+  private async freshTotpCode(seed: string): Promise<string | null> {
+    const read = () => firstValueFrom(this.totpService.getCode$(seed));
+    const first = await read();
+    const period = first.period > 0 ? first.period : 30;
+    const remaining = totpSecondsRemaining(Date.now(), period);
+    if (remaining >= TOTP_FILL_MIN_REMAINING_SECONDS) {
+      return first.code ?? null;
+    }
+    await new Promise((resolve) => setTimeout(resolve, remaining * 1000 + 250));
+    const next = await read();
+    return next.code ?? null;
   }
 
   /**
@@ -476,10 +521,10 @@ export default class AutofillService implements AutofillServiceInterface {
     cipher: CipherView,
     tabUrl?: string,
   ): Promise<FillOccurred> {
-    let seed = cipher.type === CipherType.Login ? cipher.login?.totp : undefined;
-    if (!seed && tabUrl && this.authenticatorTotpLookup) {
-      seed = (await this.authenticatorTotpLookup(tabUrl)) ?? undefined;
-    }
+    const seed =
+      cipher.type === CipherType.Login
+        ? ((await this.seedForCipher(cipher, tabUrl)) ?? undefined)
+        : undefined;
     if (cipher.type !== CipherType.Login || !seed) {
       return Object.freeze({ outcome });
     }
@@ -511,6 +556,18 @@ export default class AutofillService implements AutofillServiceInterface {
     void this.billingAccountProfileStateService;
     const canUseTotp = true;
     const defaultUriMatch = await this.getDefaultUriMatchStrategy();
+    let resolvedTotpCode: string | undefined;
+    if (canUseTotp && options.allowTotpAutofill) {
+      const secondFactor = options.pageDetails.find(
+        (pd) => pd.tab.id === tab.id && pd.tab.url === tab.url && isSecondFactorPage(pd.details),
+      );
+      if (secondFactor) {
+        const seed = await this.seedForCipher(options.cipher, tabUrl);
+        if (seed) {
+          resolvedTotpCode = (await this.freshTotpCode(seed)) ?? undefined;
+        }
+      }
+    }
 
     const outcomes = await Promise.all(
       options.pageDetails.map(async (pd): Promise<AutofillOutcome> => {
@@ -520,12 +577,14 @@ export default class AutofillService implements AutofillServiceInterface {
         }
 
         // If we have a focused form, filter the page details to only include fields from that form
-        const details = options.focusedFieldForm
-          ? {
-              ...pd.details,
-              fields: pd.details.fields.filter((f) => f.form === options.focusedFieldForm),
-            }
-          : pd.details;
+        const secondFactor = isSecondFactorPage(pd.details);
+        const details =
+          options.focusedFieldForm && !secondFactor
+            ? {
+                ...pd.details,
+                fields: pd.details.fields.filter((f) => f.form === options.focusedFieldForm),
+              }
+            : pd.details;
 
         const fillScript = await this.generateFillScript(details, {
           skipUsernameOnlyFill: options.skipUsernameOnlyFill || false,
@@ -539,6 +598,7 @@ export default class AutofillService implements AutofillServiceInterface {
           defaultUriMatch: defaultUriMatch,
           focusedFieldOpid: options.focusedFieldOpid,
           inlineMenuFillType: options.inlineMenuFillType,
+          resolvedTotpCode,
         });
 
         if (!fillScript || !fillScript.script || !fillScript.script.length) {
@@ -1007,6 +1067,15 @@ export default class AutofillService implements AutofillServiceInterface {
     if (
       !totpToFill &&
       options.allowTotpAutofill &&
+      options.canAccessTotp &&
+      options.cipher.id &&
+      this.authenticatorCipherLookup
+    ) {
+      totpToFill = (await this.authenticatorCipherLookup(options.cipher.id)) ?? undefined;
+    }
+    if (
+      !totpToFill &&
+      options.allowTotpAutofill &&
       this.authenticatorTotpLookup &&
       pageDetails.url
     ) {
@@ -1018,6 +1087,16 @@ export default class AutofillService implements AutofillServiceInterface {
     );
 
     fillScript.untrustedIframe = await this.inUntrustedIframe(pageDetails.url, options);
+
+    const secondFactorTargets = isSecondFactorPage(pageDetails) ? otpTargets(pageDetails) : [];
+    if (secondFactorTargets.length) {
+      const code = await this.codeForSecondFactor(totpToFill, options.resolvedTotpCode);
+      if (code) {
+        this.fillOtpTargets(fillScript, secondFactorTargets, code);
+      }
+      fillScript = AutofillService.setFillScriptForFocus(filledFields, fillScript);
+      return fillScript;
+    }
 
     const passwordFields = AutofillService.loadPasswordFields(
       pageDetails,
@@ -1378,6 +1457,32 @@ export default class AutofillService implements AutofillServiceInterface {
 
     fillScript = AutofillService.setFillScriptForFocus(filledFields, fillScript);
     return fillScript;
+  }
+
+  private async codeForSecondFactor(
+    seed: string | undefined,
+    resolved: string | undefined,
+  ): Promise<string | null> {
+    if (resolved) {
+      return resolved;
+    }
+    if (!seed) {
+      return null;
+    }
+    const response = await firstValueFrom(this.totpService.getCode$(seed));
+    return response.code ?? null;
+  }
+
+  /** Writes a code into one field, or one digit per box when the counts match. Never submits. */
+  private fillOtpTargets(fillScript: AutofillScript, targets: AutofillField[], code: string): void {
+    const perBox = targets.length > 1 && code.length === targets.length;
+    targets.forEach((field, index) => {
+      const value = perBox ? code.charAt(index) : index === 0 ? code : "";
+      if (!value || field.opid == null) {
+        return;
+      }
+      AutofillService.fillByOpid(fillScript, field, value);
+    });
   }
 
   /**

@@ -26,4 +26,10 @@ export default class AutofillPageDetails {
    * registration or password-reset form when a password's autocomplete is wrong.
    */
   actionTexts?: string[];
+  /**
+   * Visible body text, whitespace collapsed and truncated. Used to recognize a
+   * second-factor page and the account name printed on it. Input values are
+   * not included.
+   */
+  visibleText?: string;
 }
