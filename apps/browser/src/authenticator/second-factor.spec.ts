@@ -73,6 +73,38 @@ describe("second factor marks", () => {
     expect(ids.has("c1")).toBe(false);
   });
 
+  it("reads a vault list login from type.login", () => {
+    const ids = secondFactorCipherIds(
+      [
+        {
+          id: "c1",
+          type: {
+            login: {
+              totp: "JBSWY3DPEHPK3PXP",
+              username: "octo",
+              uris: [{ uri: "https://github.com/login" }],
+            },
+          },
+        },
+      ],
+      [],
+    );
+    expect(ids.has("c1")).toBe(true);
+  });
+
+  it("matches a vault list login by account and host", () => {
+    const ids = secondFactorCipherIds(
+      [
+        {
+          id: "c1",
+          type: { login: { username: "octo", uris: [{ uri: "https://github.com/login" }] } },
+        },
+      ],
+      [entry({ name: "octo", host: "github.com", issuer: "" })],
+    );
+    expect(ids.has("c1")).toBe(true);
+  });
+
   it("ignores cards, deleted rows, and the group catalog", () => {
     const ids = secondFactorCipherIds(
       [

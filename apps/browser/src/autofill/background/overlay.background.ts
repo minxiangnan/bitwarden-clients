@@ -666,8 +666,10 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       firstValueFrom(this.environmentService.environment$),
     ]);
     const iconsServerUrl: string | null = env.getIconsUrl() ?? null;
-    const inlineMenuCiphersArray = Array.from(this.inlineMenuCiphers.values());
-    const marked = await this.autofillService.secondFactorCipherIds(inlineMenuCiphersArray);
+    const inlineMenuCiphersArray = Array.from(this.inlineMenuCiphers);
+    const marked = await this.autofillService.secondFactorCipherIds(
+      inlineMenuCiphersArray.map(([, cipher]) => cipher),
+    );
     this.secondFactorIds = marked instanceof Set ? marked : new Set();
     let inlineMenuCipherData: InlineMenuCipherData[];
     this.showPasskeysLabelsWithinInlineMenu = false;
