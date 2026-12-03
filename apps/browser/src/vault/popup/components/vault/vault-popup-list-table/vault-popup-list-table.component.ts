@@ -86,6 +86,9 @@ import {
   Vfo1I18nPipe,
 } from "@bitwarden/vault";
 
+import { authenticatorRowsKey } from "../../../../../authenticator/authenticator-link";
+import { AuthenticatorService } from "../../../../../authenticator/popup/authenticator.service";
+import { secondFactorCipherIds } from "../../../../../authenticator/second-factor";
 import BrowserPopupUtils from "../../../../../platform/browser/browser-popup-utils";
 import { ImportUpgradeNavigationService } from "../../../../../tools/popup/settings/import/import-upgrade-navigation.service";
 import { VaultPopupAutofillService } from "../../../services/vault-popup-autofill.service";
@@ -103,6 +106,7 @@ import { collectionOptionsInScope, folderOptionsInScope } from "../../../utils/f
 import { PopupCipherViewLike } from "../../../views/popup-cipher.view";
 import { ItemCopyActionsComponent } from "../item-copy-action/item-copy-actions.component";
 import { ItemMoreOptionsComponent } from "../item-more-options/item-more-options.component";
+import { SecondFactorMarkComponent } from "../second-factor/second-factor-mark.component";
 import { UriMatchBadgeComponent } from "../uri-match/uri-match-badge.component";
 import { VaultFiltersTourComponent } from "../vault-filters-tour/vault-filters-tour.component";
 import { VAULT_ROW_ICON, VaultRowIcon } from "../vault-row-slots/vault-row-icon.token";
@@ -175,6 +179,7 @@ function contributedFilter(filter: VaultItemFilter | null): VaultItemFilter | nu
     ItemCopyActionsComponent,
     ItemMoreOptionsComponent,
     UriMatchBadgeComponent,
+    SecondFactorMarkComponent,
     VaultRowSubtitleComponent,
     OrgIconDirective,
     Vfo1I18nPipe,
@@ -266,6 +271,22 @@ export class VaultPopupListTableComponent {
   });
 
   protected readonly rows = computed(() => (this.showDeactivatedOrg() ? [] : this.allRows()));
+  private readonly authenticatorEntries = toSignal(
+    inject(AuthenticatorService).state$.pipe(
+      map((state) => state.entries),
+      distinctUntilChanged(
+        (left, right) => authenticatorRowsKey(left) === authenticatorRowsKey(right),
+      ),
+    ),
+    { initialValue: [] },
+  );
+  /** Ids computed once per row set or authenticator change, then read by each visible row. */
+  protected readonly secondFactorIds = computed(() =>
+    secondFactorCipherIds(
+      this.rows().map((row) => row.cipher),
+      this.authenticatorEntries(),
+    ),
+  );
 
   protected readonly table = defineTable<VaultTableRow, "name">(this.rows);
 

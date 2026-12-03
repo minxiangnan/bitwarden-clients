@@ -16,7 +16,7 @@ import {
 } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
 import { Router } from "@angular/router";
-import { firstValueFrom, map } from "rxjs";
+import { distinctUntilChanged, firstValueFrom, map } from "rxjs";
 
 import { JslibModule } from "@bitwarden/angular/jslib.module";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
@@ -50,6 +50,9 @@ import {
   PasswordRepromptService,
 } from "@bitwarden/vault";
 
+import { authenticatorRowsKey } from "../../../../../authenticator/authenticator-link";
+import { AuthenticatorService } from "../../../../../authenticator/popup/authenticator.service";
+import { secondFactorCipherIds } from "../../../../../authenticator/second-factor";
 import { BrowserApi } from "../../../../../platform/browser/browser-api";
 import BrowserPopupUtils from "../../../../../platform/browser/browser-popup-utils";
 import { VaultPopupAutofillService } from "../../../services/vault-popup-autofill.service";
@@ -60,6 +63,7 @@ import {
 import { PopupCipherViewLike } from "../../../views/popup-cipher.view";
 import { ItemCopyActionsComponent } from "../item-copy-action/item-copy-actions.component";
 import { ItemMoreOptionsComponent } from "../item-more-options/item-more-options.component";
+import { SecondFactorMarkComponent } from "../second-factor/second-factor-mark.component";
 import { UriMatchBadgeComponent } from "../uri-match/uri-match-badge.component";
 
 @Component({
@@ -75,6 +79,7 @@ import { UriMatchBadgeComponent } from "../uri-match/uri-match-badge.component";
     ItemCopyActionsComponent,
     ItemMoreOptionsComponent,
     UriMatchBadgeComponent,
+    SecondFactorMarkComponent,
     OrgIconDirective,
     ScrollingModule,
     DisclosureComponent,
@@ -88,6 +93,19 @@ import { UriMatchBadgeComponent } from "../uri-match/uri-match-badge.component";
 })
 export class VaultListItemsContainerComponent {
   private compactModeService = inject(CompactModeService);
+  private readonly authenticatorEntries = toSignal(
+    inject(AuthenticatorService).state$.pipe(
+      map((state) => state.entries),
+      distinctUntilChanged(
+        (left, right) => authenticatorRowsKey(left) === authenticatorRowsKey(right),
+      ),
+    ),
+    { initialValue: [] },
+  );
+  /** Ids computed once per list or authenticator change, then read by each visible row. */
+  protected readonly secondFactorIds = computed(() =>
+    secondFactorCipherIds(this.ciphers(), this.authenticatorEntries()),
+  );
   private vaultPopupSectionService = inject(VaultPopupSectionService);
   protected CipherViewLikeUtils = CipherViewLikeUtils;
 

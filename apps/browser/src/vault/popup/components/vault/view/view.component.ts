@@ -5,7 +5,7 @@ import { Component, inject } from "@angular/core";
 import { takeUntilDestroyed, toSignal } from "@angular/core/rxjs-interop";
 import { FormsModule } from "@angular/forms";
 import { ActivatedRoute, Router } from "@angular/router";
-import { firstValueFrom, Observable, switchMap, of } from "rxjs";
+import { distinctUntilChanged, firstValueFrom, map, Observable, of, switchMap } from "rxjs";
 
 import { JslibModule } from "@bitwarden/angular/jslib.module";
 import { BrowserPremiumUpgradePromptService } from "@bitwarden/browser/billing/popup/services/browser-premium-upgrade-prompt.service";
@@ -66,6 +66,9 @@ import {
   PasswordRepromptService,
 } from "@bitwarden/vault";
 
+import { authenticatorRowsKey } from "../../../../../authenticator/authenticator-link";
+import { AuthenticatorService } from "../../../../../authenticator/popup/authenticator.service";
+import { secondFactorCipherIds } from "../../../../../authenticator/second-factor";
 import { sendExtensionMessage } from "../../../../../autofill/utils/index";
 import { BrowserApi } from "../../../../../platform/browser/browser-api";
 import BrowserPopupUtils from "../../../../../platform/browser/browser-popup-utils";
@@ -87,6 +90,7 @@ import {
   AutofillConfirmationDialogResult,
 } from "../autofill-confirmation-dialog/autofill-confirmation-dialog.component";
 import { GenericPasswordPanelComponent } from "../generic-password/generic-password-panel.component";
+import { SecondFactorMarkComponent } from "../second-factor/second-factor-mark.component";
 
 /**
  * The types of actions that can be triggered when loading the view vault item popout via the
@@ -122,6 +126,7 @@ type LoadAction =
     ChipActionComponent,
     ShareButtonComponent,
     GenericPasswordPanelComponent,
+    SecondFactorMarkComponent,
   ],
   providers: [
     { provide: ViewPasswordHistoryService, useClass: BrowserViewPasswordHistoryService },
@@ -130,6 +135,23 @@ type LoadAction =
 })
 export class ViewComponent {
   private readonly configService = inject(ConfigService);
+  private readonly authenticatorEntries = toSignal(
+    inject(AuthenticatorService).state$.pipe(
+      map((state) => state.entries),
+      distinctUntilChanged(
+        (left, right) => authenticatorRowsKey(left) === authenticatorRowsKey(right),
+      ),
+    ),
+    { initialValue: [] },
+  );
+
+  protected showsSecondFactor(): boolean {
+    const cipher = this.cipher;
+    if (!cipher?.id) {
+      return false;
+    }
+    return secondFactorCipherIds([cipher], this.authenticatorEntries()).has(cipher.id);
+  }
 
   private activeUserId: UserId;
 

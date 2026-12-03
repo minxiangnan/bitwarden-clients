@@ -59,6 +59,7 @@ import {
   VaultsNavViewModel,
 } from "@bitwarden/vault";
 
+import { AuthenticatorService } from "../../../../../authenticator/popup/authenticator.service";
 import { ImportUpgradeNavigationService } from "../../../../../tools/popup/settings/import/import-upgrade-navigation.service";
 import { VaultPopupAutofillService } from "../../../services/vault-popup-autofill.service";
 import { VaultPopupItemsService } from "../../../services/vault-popup-items.service";
@@ -306,6 +307,10 @@ describe("VaultPopupListTableComponent", () => {
         { provide: VAULT_ROW_ICON, useFactory: () => rowIcon },
         { provide: ImportUpgradeNavigationService, useValue: importUpgradeNavigationService },
         { provide: VaultPopupAutofillService, useValue: vaultPopupAutofillService },
+        {
+          provide: AuthenticatorService,
+          useValue: { state$: of({ status: "ready", entries: [] }) },
+        },
         { provide: VaultPopupItemsService, useValue: vaultPopupItemsService },
         { provide: VaultPopupLoadingService, useValue: vaultPopupLoadingService },
         { provide: VaultPopupSectionService, useValue: vaultPopupSectionService },

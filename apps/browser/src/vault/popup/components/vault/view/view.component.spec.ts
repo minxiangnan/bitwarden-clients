@@ -48,6 +48,7 @@ import {
   PasswordRepromptService,
 } from "@bitwarden/vault";
 
+import { AuthenticatorService } from "../../../../../authenticator/popup/authenticator.service";
 import { BrowserApi } from "../../../../../platform/browser/browser-api";
 import BrowserPopupUtils from "../../../../../platform/browser/browser-popup-utils";
 import { PopupRouterCacheService } from "../../../../../platform/popup/view-cache/popup-router-cache.service";
@@ -179,6 +180,10 @@ describe("ViewComponent", () => {
           useValue: { navigateAfterDeletion },
         },
         { provide: VaultPopupAutofillService, useValue: mockVaultPopupAutofillService },
+        {
+          provide: AuthenticatorService,
+          useValue: { state$: of({ status: "ready", entries: [] }) },
+        },
         { provide: ToastService, useValue: { showToast } },
         {
           provide: I18nService,

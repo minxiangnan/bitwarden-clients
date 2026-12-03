@@ -1,5 +1,8 @@
 <popup-page>
   <popup-header slot="header" [pageTitle]="headerText" showBackButton>
+    @if (showsSecondFactor()) {
+      <app-second-factor-mark slot="title-suffix" />
+    }
     <ng-container slot="end">
       @if (cipher?.isArchived) {
         <button type="button" bit-chip-action [label]="'archived' | i18n"></button>

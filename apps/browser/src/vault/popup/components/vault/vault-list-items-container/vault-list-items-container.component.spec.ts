@@ -12,6 +12,7 @@ import { CipherType } from "@bitwarden/common/vault/enums";
 import { CompactModeService, DialogService } from "@bitwarden/components";
 import { PasswordRepromptService } from "@bitwarden/vault";
 
+import { AuthenticatorService } from "../../../../../authenticator/popup/authenticator.service";
 import { VaultPopupAutofillService } from "../../../services/vault-popup-autofill.service";
 import { VaultPopupSectionService } from "../../../services/vault-popup-section.service";
 import { PopupCipherViewLike } from "../../../views/popup-cipher.view";
@@ -62,6 +63,10 @@ describe("VaultListItemsContainerComponent", () => {
       imports: [VaultListItemsContainerComponent, NoopAnimationsModule],
       providers: [
         { provide: VaultPopupAutofillService, useValue: vaultPopupAutofillService },
+        {
+          provide: AuthenticatorService,
+          useValue: { state$: of({ status: "ready", entries: [] }) },
+        },
         { provide: CompactModeService, useValue: compactModeService },
         { provide: VaultPopupSectionService, useValue: vaultPopupSectionService },
         { provide: I18nService, useValue: { t: (k: string) => k } },

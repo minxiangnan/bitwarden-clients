@@ -117,6 +117,14 @@ export abstract class AutofillService {
   /** Supplies a TOTP seed from an authenticator row linked to this cipher id. */
   setAuthenticatorCipherLookup!: (lookup: (cipherId: string) => Promise<string | null>) => void;
   /**
+   * Login ids that should show the second-factor mark. One call decrypts the
+   * authenticator list and checks every cipher, so the menu does not do it per row.
+   */
+  setSecondFactorLookup!: (
+    lookup: (ciphers: CipherView[]) => Promise<ReadonlySet<string>>,
+  ) => void;
+  secondFactorCipherIds!: (ciphers: CipherView[]) => Promise<ReadonlySet<string>>;
+  /**
    * The seed for this login: its own TOTP, then a linked authenticator row,
    * then the URL lookup when `url` is given.
    */

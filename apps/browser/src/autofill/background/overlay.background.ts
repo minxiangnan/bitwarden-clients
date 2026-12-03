@@ -180,6 +180,8 @@ export class OverlayBackground implements OverlayBackgroundInterface {
   private inlineMenuCiphers: Map<string, CipherView> = new Map();
   /** Seeds from a linked authenticator row, keyed by cipher id, for the current menu. */
   private totpSeedOverrides = new Map<string, string>();
+  /** Login ids with a second factor, filled once per inline-menu build. */
+  private secondFactorIds: ReadonlySet<string> = new Set();
   /** Last time a second-factor collect on this tab and URL started a fill. */
   private secondFactorAttemptAt = new Map<string, number>();
   private inlineMenuFido2Credentials: Set<string> = new Set();
@@ -665,6 +667,8 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     ]);
     const iconsServerUrl: string | null = env.getIconsUrl() ?? null;
     const inlineMenuCiphersArray = Array.from(this.inlineMenuCiphers);
+    const marked = await this.autofillService.secondFactorCipherIds(inlineMenuCiphersArray);
+    this.secondFactorIds = marked instanceof Set ? marked : new Set();
     let inlineMenuCipherData: InlineMenuCipherData[];
     this.showPasskeysLabelsWithinInlineMenu = false;
 
@@ -916,6 +920,10 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       favorite: cipher.favorite,
       icon: buildCipherIcon(iconsServerUrl, cipher, showFavicons ?? false),
       accountCreationFieldType: this.focusedFieldData?.accountCreationFieldType,
+      secondFactor:
+        this.secondFactorIds.has(cipher.id) ||
+        !!cipher.login?.totp?.trim() ||
+        this.totpSeedOverrides.has(cipher.id),
     };
 
     if (cipher.type === CipherType.Login) {

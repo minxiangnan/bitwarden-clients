@@ -10076,5 +10076,8 @@
   },
   "authenticatorLeaveGroup": {
     "message": "移出分组"
+  },
+  "secondFactorEnabled": {
+    "message": "已开启二次认证"
   }
 }

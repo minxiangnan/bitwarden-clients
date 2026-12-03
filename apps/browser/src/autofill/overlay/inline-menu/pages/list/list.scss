@@ -386,6 +386,32 @@ body * {
     }
   }
 
+  .cipher-name-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .cipher-name-row > .cipher-name {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+  }
+
+  .second-factor-mark {
+    display: inline-flex;
+    flex: 0 0 14px;
+    width: 14px;
+    height: 14px;
+    line-height: 0;
+  }
+
+  .second-factor-mark svg {
+    display: block;
+  }
+
   .cipher-name,
   .cipher-subtitle {
     display: block;

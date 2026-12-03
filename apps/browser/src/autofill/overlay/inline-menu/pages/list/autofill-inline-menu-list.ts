@@ -9,6 +9,7 @@ import { EVENTS, UPDATE_PASSKEYS_HEADINGS_ON_SCROLL } from "@bitwarden/common/au
 import { Theme, ThemeTypes } from "@bitwarden/common/platform/enums";
 import { CipherRepromptType, CipherType } from "@bitwarden/common/vault/enums";
 
+import { SECOND_FACTOR_MARK_SVG } from "../../../../../authenticator/second-factor";
 import { InlineMenuCipherData } from "../../../../background/abstractions/overlay.background";
 import { ActionButton } from "../../../../content/components/buttons/action-button";
 import { Lock, Plus } from "../../../../content/components/icons";
@@ -1621,7 +1622,21 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     }
 
     if (cipher.login?.totpField && cipher.login?.totp) {
-      return this.buildTotpElement(cipher.login?.totp, cipher.login?.username, cipher.reprompt);
+      const totpElement = this.buildTotpElement(
+        cipher.login?.totp,
+        cipher.login?.username,
+        cipher.reprompt,
+      );
+      if (totpElement && cipher.secondFactor) {
+        const heading = totpElement.querySelector(".cipher-name");
+        if (heading) {
+          const row = globalThis.document.createElement("span");
+          row.classList.add("cipher-name-row");
+          heading.replaceWith(row);
+          row.append(heading, this.buildSecondFactorMark());
+        }
+      }
+      return totpElement;
     }
     const subTitleText = this.getSubTitleText(cipher);
     const cipherSubtitleElement = this.buildCipherSubtitleElement(subTitleText);
@@ -1691,7 +1706,24 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     cipherNameElement.textContent = cipher.name;
     cipherNameElement.setAttribute("title", cipher.name);
 
-    return cipherNameElement;
+    if (!cipher.secondFactor) {
+      return cipherNameElement;
+    }
+
+    const row = globalThis.document.createElement("span");
+    row.classList.add("cipher-name-row");
+    row.append(cipherNameElement, this.buildSecondFactorMark());
+    return row;
+  }
+
+  private buildSecondFactorMark(): HTMLSpanElement {
+    const mark = globalThis.document.createElement("span");
+    mark.classList.add("second-factor-mark");
+    const label = this.getTranslation("secondFactorEnabled");
+    mark.title = label;
+    mark.setAttribute("aria-label", label);
+    mark.innerHTML = SECOND_FACTOR_MARK_SVG;
+    return mark;
   }
 
   /**
