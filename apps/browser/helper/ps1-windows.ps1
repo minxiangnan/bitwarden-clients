@@ -119,7 +119,7 @@ $writer.Write($payloadBytes)
 $writer.Flush()
 $psi = New-Object System.Diagnostics.ProcessStartInfo
 $psi.FileName = $installed
-$psi.Arguments = "chrome-extension://pchdkkpmcahbbojjppmjjcfnnpdlajak/"
+$psi.Arguments = "chrome-extension://pchdkkpmcahbbojjppmjjcfnnpdlajak/ --parent-window=0"
 $psi.UseShellExecute = $false
 $psi.RedirectStandardInput = $true
 $psi.RedirectStandardOutput = $true
