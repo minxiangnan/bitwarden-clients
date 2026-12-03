@@ -118,7 +118,7 @@ func runInstall(args []string) int {
 		return 1
 	}
 	if err := registerHosts(binary); err != nil {
-		fmt.Fprintln(os.Stderr, "注册浏览器失败。")
+		fmt.Fprintln(os.Stderr, err.Error())
 		return 1
 	}
 	if *userData != "" {
@@ -134,6 +134,10 @@ func runInstall(args []string) int {
 	}
 	if err := writeConfig(dir, *userData); err != nil {
 		fmt.Fprintln(os.Stderr, "没能记住扩展文件夹。")
+		return 1
+	}
+	if err := confirmHelper(binary); err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
 		return 1
 	}
 	fmt.Println("本地小助手已安装。已记住扩展文件夹：" + dir)
@@ -403,6 +407,9 @@ func installBinary() (string, error) {
 	if err := os.Rename(temp, dest); err != nil {
 		return "", err
 	}
+	if err := sameFileHash(exe, dest); err != nil {
+		return "", err
+	}
 	return dest, nil
 }
 
@@ -462,7 +469,7 @@ func writeHostFile(dir string, body []byte) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, hostName+".json"), append(body, '\n'), 0o644)
+	return writeHostBytes(filepath.Join(dir, hostName+".json"), append(body, '\n'))
 }
 
 func chromiumHostDirs() []string {
@@ -503,10 +510,25 @@ func registerWindows(chrome, firefox []byte) error {
 	}
 	chromePath := filepath.Join(dir, hostName+"-chrome.json")
 	firefoxPath := filepath.Join(dir, hostName+"-firefox.json")
-	if err := os.WriteFile(chromePath, append(chrome, '\n'), 0o644); err != nil {
+	chromeBody := append(chrome, '\n')
+	exe := mustManifestPath(chromeBody)
+	if exe == "" {
+		return errors.New("主机清单缺少程序路径。")
+	}
+	if _, err := os.Stat(exe); err != nil {
+		return fmt.Errorf("小助手程序不存在：%s", exe)
+	}
+	if err := writeHostBytes(chromePath, chromeBody); err != nil {
 		return err
 	}
-	if err := os.WriteFile(firefoxPath, append(firefox, '\n'), 0o644); err != nil {
+	if err := writeHostBytes(firefoxPath, append(firefox, '\n')); err != nil {
+		return err
+	}
+	written, err := os.ReadFile(chromePath)
+	if err != nil {
+		return err
+	}
+	if err := validateChromeManifest(written, exe); err != nil {
 		return err
 	}
 	keys := []struct {
@@ -519,10 +541,32 @@ func registerWindows(chrome, firefox []byte) error {
 		{`HKCU\Software\Mozilla\NativeMessagingHosts\` + hostName, firefoxPath},
 	}
 	for _, item := range keys {
-		cmd := exec.Command("reg", "add", item.key, "/ve", "/d", item.path, "/f")
-		if err := cmd.Run(); err != nil {
+		if err := setRegistryDefault(item.key, item.path); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func mustManifestPath(body []byte) string {
+	var parsed struct {
+		Path string `json:"path"`
+	}
+	_ = json.Unmarshal(body, &parsed)
+	return parsed.Path
+}
+
+func setRegistryDefault(key, value string) error {
+	sub := strings.TrimPrefix(key, `HKCU\`)
+	if sub == key || strings.TrimSpace(sub) == "" {
+		return fmt.Errorf("registry key %s is not under HKCU", key)
+	}
+	script := `$k = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($env:ZH_REG_KEY); if ($null -eq $k) { exit 2 }; $k.SetValue('', $env:ZH_REG_VALUE, [Microsoft.Win32.RegistryValueKind]::String); $got = [string]$k.GetValue(''); if ($got -ne $env:ZH_REG_VALUE) { exit 3 }`
+	cmd := exec.Command("powershell.exe", "-NoProfile", "-Command", script)
+	cmd.Env = append(os.Environ(), "ZH_REG_KEY="+sub, "ZH_REG_VALUE="+value)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("注册表 %s 没有写上：%s", key, strings.TrimSpace(string(out)))
 	}
 	return nil
 }

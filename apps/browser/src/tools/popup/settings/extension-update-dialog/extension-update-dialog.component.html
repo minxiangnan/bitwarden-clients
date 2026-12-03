@@ -6,9 +6,20 @@
           {{ "authenticatorUpdateHelperMissing" | i18n }}
         </p>
       }
+      @case ("unreachable") {
+        <p class="tw-m-0 tw-text-sm tw-leading-5" data-testid="extension-update-helper-error">
+          {{ "authenticatorUpdateHelperUnreachable" | i18n }}
+          <span data-testid="extension-update-helper-detail">{{ detail() }}</span>
+        </p>
+      }
       @case ("needs-path") {
         <p class="tw-m-0 tw-text-sm tw-leading-5" data-testid="extension-update-helper-path">
           {{ "authenticatorUpdateNeedsPath" | i18n }}
+        </p>
+      }
+      @case ("downloaded") {
+        <p class="tw-m-0 tw-text-sm tw-leading-5" data-testid="extension-update-manual-steps">
+          {{ "authenticatorUpdateManualSteps" | i18n }}
         </p>
       }
       @case ("working") {
@@ -19,6 +30,7 @@
       @case ("failed") {
         <p class="tw-m-0 tw-text-sm" role="alert" data-testid="extension-update-failed">
           {{ "authenticatorUpdateRolledBack" | i18n }}
+          <span data-testid="extension-update-helper-detail">{{ detail() }}</span>
         </p>
       }
       @case ("checking") {
@@ -46,18 +58,7 @@
     >
       {{ "later" | i18n }}
     </button>
-    @if (phase() === "missing") {
-      <a
-        bitButton
-        buttonType="primary"
-        slot="end"
-        [href]="helperUrl"
-        (click)="openHelper($event)"
-        data-testid="extension-update-helper-link"
-      >
-        {{ "authenticatorUpdateHelperLink" | i18n }}
-      </a>
-    } @else if (phase() === "ready") {
+    @if (phase() === "ready") {
       <button
         type="button"
         bitButton
@@ -67,6 +68,31 @@
         data-testid="extension-update-install"
       >
         {{ "authenticatorUpdateDownload" | i18n }}
+      </button>
+    } @else if (
+      phase() === "missing" ||
+      phase() === "unreachable" ||
+      phase() === "needs-path" ||
+      phase() === "failed"
+    ) {
+      <a
+        bitButton
+        buttonType="secondary"
+        [href]="helperUrl"
+        (click)="openHelper($event)"
+        data-testid="extension-update-helper-link"
+      >
+        {{ "authenticatorUpdateHelperLater" | i18n }}
+      </a>
+      <button
+        type="button"
+        bitButton
+        buttonType="primary"
+        slot="end"
+        (click)="download()"
+        data-testid="extension-update-download"
+      >
+        {{ "authenticatorUpdateDownloadZip" | i18n }}
       </button>
     }
   </ng-container>

@@ -12,14 +12,21 @@ import { FakeGlobalStateProvider } from "@bitwarden/state-test-utils";
 import { AUTHENTICATOR_RELEASE_VERSION } from "../../../../platform/update/extension-update";
 import {
   checkForExtensionUpdate,
+  downloadExtensionUpdate,
   watchUpdateNotice,
 } from "../../../../platform/update/extension-update-background";
+import { probeHelper } from "../../../../platform/update/extension-update-host";
 
 import { CheckUpdatePageComponent } from "./check-update-page.component";
 
 jest.mock("../../../../platform/update/extension-update-background", () => ({
   checkForExtensionUpdate: jest.fn(),
   watchUpdateNotice: jest.fn(),
+  downloadExtensionUpdate: jest.fn(),
+}));
+
+jest.mock("../../../../platform/update/extension-update-host", () => ({
+  probeHelper: jest.fn(),
 }));
 
 describe("CheckUpdatePageComponent", () => {
@@ -33,6 +40,8 @@ describe("CheckUpdatePageComponent", () => {
       noticeVersion: null,
     });
     (watchUpdateNotice as jest.Mock).mockReturnValue(of(null));
+    (probeHelper as jest.Mock).mockResolvedValue({ status: "ready", detail: "" });
+    (downloadExtensionUpdate as jest.Mock).mockResolvedValue(true);
     TestBed.configureTestingModule({
       imports: [CheckUpdatePageComponent, RouterTestingModule],
       providers: [
@@ -135,10 +144,11 @@ describe("CheckUpdatePageComponent", () => {
       "[data-testid=check-update-install]",
     ) as HTMLButtonElement;
     button.click();
+    await fixture.whenStable();
     expect(dialogService.open).toHaveBeenCalled();
   });
 
-  it("shows the newer release and links the download to that release page", () => {
+  it("shows the newer release and links the download to that release page", async () => {
     (watchUpdateNotice as jest.Mock).mockReturnValue(
       of({
         version: "1.4.0",
@@ -148,6 +158,8 @@ describe("CheckUpdatePageComponent", () => {
       }),
     );
     const fixture = TestBed.createComponent(CheckUpdatePageComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
     fixture.detectChanges();
 
     const text = fixture.nativeElement.textContent ?? "";
@@ -162,10 +174,11 @@ describe("CheckUpdatePageComponent", () => {
     expect(notes.textContent).toContain("短说明");
     expect(footer.querySelector("[data-testid=check-update-later]")).not.toBeNull();
     button.click();
+    await fixture.whenStable();
     expect(dialogService.open).toHaveBeenCalled();
   });
 
-  it("opens the confirm dialog instead of a download", () => {
+  it("opens the confirm dialog instead of a download", async () => {
     (watchUpdateNotice as jest.Mock).mockReturnValue(
       of({
         version: "1.4.0",
@@ -176,14 +189,50 @@ describe("CheckUpdatePageComponent", () => {
     );
     const fixture = TestBed.createComponent(CheckUpdatePageComponent);
     fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
     (
       fixture.nativeElement.querySelector("[data-testid=check-update-install]") as HTMLButtonElement
     ).click();
+    await fixture.whenStable();
     expect(dialogService.open).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
         data: expect.objectContaining({ version: "1.4.0", notes: "短说明" }),
       }),
     );
+  });
+
+  it("downloads the zip when the helper is not connected and shows the manual steps", async () => {
+    (probeHelper as jest.Mock).mockResolvedValue({
+      status: "unreachable",
+      detail: "Native host has exited.",
+    });
+    (watchUpdateNotice as jest.Mock).mockReturnValue(
+      of({
+        version: "1.4.0",
+        notes: "短说明",
+        downloadUrl: "https://example.test/chrome.zip",
+        releaseUrl: "https://example.test/releases/tag/v-zh-authenticator-1.4.0",
+      }),
+    );
+    const fixture = TestBed.createComponent(CheckUpdatePageComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent ?? "";
+    expect(text).toContain("Native host has exited.");
+    expect(text).toContain("authenticatorUpdateHelperLater");
+    expect(fixture.nativeElement.querySelector("[data-testid=check-update-install]")).toBeNull();
+    (
+      fixture.nativeElement.querySelector(
+        "[data-testid=check-update-download]",
+      ) as HTMLButtonElement
+    ).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(downloadExtensionUpdate).toHaveBeenCalledWith("https://example.test/chrome.zip");
+    expect(dialogService.open).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).toContain("authenticatorUpdateManualSteps");
   });
 });

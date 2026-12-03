@@ -29,6 +29,11 @@
       }
       <p class="tw-m-0 tw-text-xs tw-text-muted">{{ "authenticatorUpdateHint" | i18n }}</p>
       <ng-container *ngTemplateOutlet="helperState"></ng-container>
+      @if (manualSteps()) {
+        <p data-testid="check-update-manual-steps" class="tw-m-0 tw-text-sm tw-text-main">
+          {{ "authenticatorUpdateManualSteps" | i18n }}
+        </p>
+      }
     } @else {
       <div data-testid="check-update-current" data-zh-update-versions>
         <div>
@@ -43,7 +48,7 @@
   </div>
 
   <ng-template #helperState>
-    @switch (helper()) {
+    @switch (helper().status) {
       @case ("ready") {
         <p data-zh-update-helper data-testid="check-update-helper">
           {{ "authenticatorUpdateHelperReady" | i18n }}
@@ -57,15 +62,12 @@
       @case ("missing") {
         <p data-zh-update-helper data-testid="check-update-helper">
           {{ "authenticatorUpdateHelperMissing" | i18n }}
-          <a
-            data-testid="check-update-helper-link"
-            [href]="helperUrl"
-            target="_blank"
-            rel="noreferrer"
-            (click)="openRelease($event, helperUrl)"
-          >
-            {{ "authenticatorUpdateHelperLink" | i18n }}
-          </a>
+        </p>
+      }
+      @case ("unreachable") {
+        <p data-zh-update-helper data-testid="check-update-helper-error">
+          {{ "authenticatorUpdateHelperUnreachable" | i18n }}
+          <span data-testid="check-update-helper-detail">{{ helper().detail }}</span>
         </p>
       }
     }
@@ -82,16 +84,41 @@
       >
         {{ "authenticatorUpdateLater" | i18n }}
       </button>
-      <button
-        bitButton
-        type="button"
-        buttonType="primary"
-        slot="end"
-        data-testid="check-update-install"
-        (click)="confirmUpdate(current)"
-      >
-        {{ "authenticatorUpdateDownload" | i18n }}
-      </button>
+      @if (helper().status === "ready") {
+        <button
+          bitButton
+          type="button"
+          buttonType="primary"
+          slot="end"
+          data-testid="check-update-install"
+          (click)="updateNow(current)"
+        >
+          {{ "authenticatorUpdateDownload" | i18n }}
+        </button>
+      } @else {
+        <a
+          bitButton
+          buttonType="secondary"
+          data-testid="check-update-helper-link"
+          [href]="helperUrl"
+          target="_blank"
+          rel="noreferrer"
+          (click)="openRelease($event, helperUrl)"
+        >
+          {{ "authenticatorUpdateHelperLater" | i18n }}
+        </a>
+        <button
+          bitButton
+          type="button"
+          buttonType="primary"
+          slot="end"
+          data-testid="check-update-download"
+          [disabled]="helper().status === 'unknown'"
+          (click)="updateNow(current)"
+        >
+          {{ "authenticatorUpdateDownloadZip" | i18n }}
+        </button>
+      }
     } @else {
       <button
         bitButton

@@ -9841,7 +9841,19 @@
     "message": "确认后自动安装并重新加载"
   },
   "authenticatorUpdateHelperMissing": {
-    "message": "还没装本地小助手。安装一次后，点这里就会自动更新。"
+    "message": "还没装本地小助手。可以先下载更新。装上小助手以后，点更新就会自动安装。"
+  },
+  "authenticatorUpdateDownloadZip": {
+    "message": "下载更新"
+  },
+  "authenticatorUpdateHelperLater": {
+    "message": "安装小助手以后一键更新"
+  },
+  "authenticatorUpdateManualSteps": {
+    "message": "安装包已开始下载。解压后覆盖原来的扩展文件夹，再在 chrome://extensions 里点重新加载。不要解压到新文件夹，扩展 ID 才不会变。"
+  },
+  "authenticatorUpdateHelperUnreachable": {
+    "message": "小助手没有连上。"
   },
   "authenticatorUpdateHelperLink": {
     "message": "下载小助手"

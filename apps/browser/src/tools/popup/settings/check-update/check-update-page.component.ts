@@ -1,7 +1,8 @@
 import { NgTemplateOutlet } from "@angular/common";
 import { ChangeDetectionStrategy, Component, inject, signal } from "@angular/core";
-import { toSignal } from "@angular/core/rxjs-interop";
+import { takeUntilDestroyed, toSignal } from "@angular/core/rxjs-interop";
 import { Router } from "@angular/router";
+import { fromEvent } from "rxjs";
 
 import { JslibModule } from "@bitwarden/angular/jslib.module";
 import { ButtonModule, DialogService } from "@bitwarden/components";
@@ -18,10 +19,20 @@ import {
 } from "../../../../platform/update/extension-update";
 import {
   checkForExtensionUpdate,
+  downloadExtensionUpdate,
   watchUpdateNotice,
 } from "../../../../platform/update/extension-update-background";
-import { probeHelper, type HelperState } from "../../../../platform/update/extension-update-host";
+import {
+  probeHelper,
+  type HelperProbe,
+  type HelperStatus,
+} from "../../../../platform/update/extension-update-host";
 import { ExtensionUpdateDialogComponent } from "../extension-update-dialog/extension-update-dialog.component";
+
+type ShownHelper = {
+  status: HelperStatus | "unknown";
+  detail: string;
+};
 
 /** Settings subpage for the current build and any newer GitHub release. */
 @Component({
@@ -43,10 +54,16 @@ export class CheckUpdatePageComponent {
   private readonly dialogService = inject(DialogService);
   protected readonly releaseVersion = AUTHENTICATOR_RELEASE_VERSION;
   protected readonly helperUrl = HELPER_INSTALL_URL;
-  protected readonly helper = signal<HelperState | "unknown">("unknown");
+  protected readonly helper = signal<ShownHelper>({ status: "unknown", detail: "" });
+  protected readonly manualSteps = signal(false);
 
   constructor() {
     void this.readHelper();
+    fromEvent(window, "focus")
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => {
+        void this.readHelper();
+      });
   }
   protected readonly notice = toSignal(watchUpdateNotice(), { initialValue: null });
   /** Undefined until this page's own check returns. Then it wins over storage. */
@@ -99,6 +116,18 @@ export class CheckUpdatePageComponent {
     ExtensionUpdateDialogComponent.open(this.dialogService, notice);
   }
 
+  /** Re-reads the helper so a popup that was already open does not keep the old result. */
+  protected async updateNow(notice: UpdateNotice): Promise<void> {
+    const probe = await this.readHelper();
+    if (probe.status === "ready") {
+      this.manualSteps.set(false);
+      this.confirmUpdate(notice);
+      return;
+    }
+    await downloadExtensionUpdate(notice.downloadUrl);
+    this.manualSteps.set(true);
+  }
+
   protected async openRelease(event: Event, url: string): Promise<void> {
     event.preventDefault();
     try {
@@ -108,11 +137,16 @@ export class CheckUpdatePageComponent {
     }
   }
 
-  private async readHelper(): Promise<void> {
+  private async readHelper(): Promise<HelperProbe> {
     try {
-      this.helper.set(await probeHelper());
-    } catch {
-      this.helper.set("missing");
+      const probe = await probeHelper();
+      this.helper.set(probe);
+      return probe;
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "";
+      const probe: HelperProbe = { status: "unreachable", detail };
+      this.helper.set(probe);
+      return probe;
     }
   }
 }

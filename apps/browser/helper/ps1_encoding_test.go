@@ -37,7 +37,19 @@ func TestShippedPowerShellScriptsHaveUTF8BOM(t *testing.T) {
 		if strings.Contains(string(rest), "\x82\"") || strings.Contains(string(rest), "。") {
 			t.Fatalf("%s still contains a character that can swallow a quote", path)
 		}
+		text := string(rest)
+		if strings.Contains(text, "Set-Content") || strings.Contains(text, "Out-File") {
+			t.Fatalf("%s writes the host manifest with a cmdlet that defaults to UTF-16", path)
+		}
 		name := filepath.Base(path)
+		if name == "install-helper.ps1" || name == "diagnose-helper.ps1" {
+			if !strings.Contains(text, "New-Object System.Text.UTF8Encoding $false") {
+				t.Fatalf("%s does not read UTF-8 without a BOM", path)
+			}
+		}
+		if name == "install-helper.ps1" && !strings.Contains(text, "[System.IO.File]::WriteAllText") {
+			t.Fatal("install script does not write the host manifest as UTF-8 without a BOM")
+		}
 		if name == "install-helper.ps1" {
 			sawInstall = true
 			if !strings.Contains(string(rest), "0x5C0F,0x52A9,0x624B,0x6821,0x9A8C,0x6CA1,0x6709,0x901A,0x8FC7,0x3002") {

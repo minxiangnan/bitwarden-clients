@@ -2,7 +2,14 @@ import { consumeRuntimeLastError, postToRuntimePort } from "../browser/runtime-c
 
 import { APPLIED_UPDATE_KEY, HELPER_HOST_NAME, type BrowserKind } from "./extension-update";
 
-export type HelperState = "ready" | "missing" | "needs-path";
+export type HelperStatus = "ready" | "missing" | "needs-path" | "unreachable";
+
+export type HelperState = HelperStatus;
+
+export type HelperProbe = {
+  status: HelperStatus;
+  detail: string;
+};
 
 export type NativePort = {
   postMessage: (message: unknown) => void;
@@ -12,8 +19,7 @@ export type NativePort = {
 };
 
 export type HelperUpdateResult =
-  | { ok: true; version: string }
-  | { ok: false; code: string; rolledBack: boolean };
+  { ok: true; version: string } | { ok: false; code: string; rolledBack: boolean };
 
 type HelperMessage = {
   ok?: boolean;
@@ -47,18 +53,26 @@ function hostMissing(message: string | undefined): boolean {
   return message == null || message === "" || MISSING_HOST.test(message);
 }
 
+function probeFrom(status: HelperStatus, detail = ""): HelperProbe {
+  return { status, detail };
+}
+
 /** Asks the helper whether it knows this extension's folder. Never throws. */
-export function probeHelper(connect: () => NativePort = defaultConnect, timeoutMs = 3000): Promise<HelperState> {
+export function probeHelper(
+  connect: () => NativePort = defaultConnect,
+  timeoutMs = 3000,
+): Promise<HelperProbe> {
   return new Promise((resolve) => {
     let port: NativePort;
     try {
       port = connect();
-    } catch {
-      resolve("missing");
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "";
+      resolve(probeFrom(hostMissing(detail) ? "missing" : "unreachable", detail));
       return;
     }
     let settled = false;
-    const finish = (state: HelperState) => {
+    const finish = (result: HelperProbe) => {
       if (settled) {
         return;
       }
@@ -68,31 +82,43 @@ export function probeHelper(connect: () => NativePort = defaultConnect, timeoutM
       } catch {
         consumeRuntimeLastError();
       }
-      resolve(state);
+      resolve(result);
     };
     try {
       port.onDisconnect.addListener(() => {
-        const message = consumeRuntimeLastError();
-        finish(hostMissing(message) ? "missing" : "missing");
+        const message = consumeRuntimeLastError() ?? "";
+        if (hostMissing(message) && message !== "") {
+          finish(probeFrom("missing", message));
+          return;
+        }
+        finish(probeFrom("unreachable", message === "" ? "disconnected" : message));
       });
       port.onMessage.addListener((raw) => {
         const message = raw as HelperMessage;
         if (message?.ready === true) {
-          finish("ready");
+          finish(probeFrom("ready"));
           return;
         }
-        finish(message?.code === "missing-path" ? "needs-path" : "missing");
+        if (message?.code === "missing-path") {
+          finish(probeFrom("needs-path", message.code));
+          return;
+        }
+        finish(probeFrom("unreachable", message?.code ?? "bad-status"));
       });
       if (!postToRuntimePort(port as chrome.runtime.Port, { command: "status" })) {
-        finish("missing");
+        const message = consumeRuntimeLastError() ?? "";
+        finish(
+          probeFrom(hostMissing(message) && message !== "" ? "missing" : "unreachable", message),
+        );
         return;
       }
-    } catch {
-      consumeRuntimeLastError();
-      finish("missing");
+    } catch (error) {
+      const message = consumeRuntimeLastError() ?? "";
+      const detail = message || (error instanceof Error ? error.message : "");
+      finish(probeFrom(hostMissing(detail) && detail !== "" ? "missing" : "unreachable", detail));
       return;
     }
-    setTimeout(() => finish("missing"), timeoutMs);
+    setTimeout(() => finish(probeFrom("unreachable", "timeout")), timeoutMs);
   });
 }
 
@@ -129,10 +155,10 @@ export function requestHelperUpdate(
     };
     try {
       port.onDisconnect.addListener(() => {
-        const message = consumeRuntimeLastError();
+        const message = consumeRuntimeLastError() ?? "";
         finish({
           ok: false,
-          code: hostMissing(message) ? "missing" : "failed",
+          code: hostMissing(message) && message !== "" ? "missing" : message || "disconnected",
           rolledBack: false,
         });
       });
@@ -150,13 +176,25 @@ export function requestHelperUpdate(
           });
         }
       });
-      if (!postToRuntimePort(port as chrome.runtime.Port, { command: "update", version, browser })) {
-        finish({ ok: false, code: "missing", rolledBack: false });
+      if (
+        !postToRuntimePort(port as chrome.runtime.Port, { command: "update", version, browser })
+      ) {
+        const message = consumeRuntimeLastError() ?? "";
+        finish({
+          ok: false,
+          code: hostMissing(message) && message !== "" ? "missing" : message || "failed",
+          rolledBack: false,
+        });
         return;
       }
-    } catch {
-      consumeRuntimeLastError();
-      finish({ ok: false, code: "missing", rolledBack: false });
+    } catch (error) {
+      const message = consumeRuntimeLastError() ?? "";
+      const detail = message || (error instanceof Error ? error.message : "failed");
+      finish({
+        ok: false,
+        code: hostMissing(detail) && detail !== "" ? "missing" : detail,
+        rolledBack: false,
+      });
       return;
     }
     setTimeout(() => finish({ ok: false, code: "timeout", rolledBack: false }), timeoutMs);
@@ -193,7 +231,10 @@ function storageSet(items: Record<string, unknown>): Promise<void> {
         finish();
       });
       if (isThenable(pending)) {
-        void pending.then(() => finish(), () => finish());
+        void pending.then(
+          () => finish(),
+          () => finish(),
+        );
       }
     } catch {
       finish();
@@ -260,7 +301,10 @@ export function clearAppliedVersion(): Promise<void> {
         finish();
       });
       if (isThenable(pending)) {
-        void pending.then(() => finish(), () => finish());
+        void pending.then(
+          () => finish(),
+          () => finish(),
+        );
       }
     } catch {
       finish();

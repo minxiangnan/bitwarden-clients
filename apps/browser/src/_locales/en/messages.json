@@ -9841,7 +9841,19 @@
     "message": "Confirm to install in place and reload."
   },
   "authenticatorUpdateHelperMissing": {
-    "message": "The local helper is not installed. Install it once, then this button updates automatically."
+    "message": "The local helper is not installed. Download the update now. After the helper is installed, update runs in place."
+  },
+  "authenticatorUpdateDownloadZip": {
+    "message": "Download update"
+  },
+  "authenticatorUpdateHelperLater": {
+    "message": "Install the helper for one-click updates"
+  },
+  "authenticatorUpdateManualSteps": {
+    "message": "The package is downloading. Unzip it over the current extension folder, then click Reload on chrome://extensions. Do not unzip into a new folder, or the extension ID will change."
+  },
+  "authenticatorUpdateHelperUnreachable": {
+    "message": "The helper did not connect."
   },
   "authenticatorUpdateHelperLink": {
     "message": "Download helper"

@@ -47,9 +47,14 @@ describe("extension update helper", () => {
   });
 
   it("treats a missing host as guidance, not a thrown error", async () => {
-    await expect(probeHelper(() => {
-      throw new Error("Specified native messaging host not found.");
-    })).resolves.toBe("missing");
+    await expect(
+      probeHelper(() => {
+        throw new Error("Specified native messaging host not found.");
+      }),
+    ).resolves.toEqual({
+      status: "missing",
+      detail: "Specified native messaging host not found.",
+    });
 
     const port = new FakePort();
     const pending = probeHelper(() => port, 50);
@@ -57,19 +62,35 @@ describe("extension update helper", () => {
       message: "Specified native messaging host not found.",
     };
     port.drop();
-    await expect(pending).resolves.toBe("missing");
+    await expect(pending).resolves.toEqual({
+      status: "missing",
+      detail: "Specified native messaging host not found.",
+    });
+  });
+
+  it("keeps a host that exited distinct from one that was never installed", async () => {
+    const port = new FakePort();
+    const pending = probeHelper(() => port, 50);
+    (chrome.runtime as { lastError?: { message: string } }).lastError = {
+      message: "Native host has exited.",
+    };
+    port.drop();
+    await expect(pending).resolves.toEqual({
+      status: "unreachable",
+      detail: "Native host has exited.",
+    });
   });
 
   it("reports when the helper is connected or still needs a folder", async () => {
     const ready = new FakePort();
     const readyResult = probeHelper(() => ready, 50);
     ready.emit({ ok: true, ready: true });
-    await expect(readyResult).resolves.toBe("ready");
+    await expect(readyResult).resolves.toEqual({ status: "ready", detail: "" });
 
     const path = new FakePort();
     const pathResult = probeHelper(() => path, 50);
     path.emit({ ok: false, code: "missing-path" });
-    await expect(pathResult).resolves.toBe("needs-path");
+    await expect(pathResult).resolves.toEqual({ status: "needs-path", detail: "missing-path" });
   });
 
   it("asks the helper to install one version and ignores the disconnect after success", async () => {
@@ -79,6 +100,20 @@ describe("extension update helper", () => {
     port.emit({ ok: true, phase: "downloading" });
     port.emit({ ok: true, updated: true, version: "1.3.31" });
     await expect(pending).resolves.toEqual({ ok: true, version: "1.3.31" });
+  });
+
+  it("keeps the host's lastError when an update disconnects", async () => {
+    const port = new FakePort();
+    const pending = requestHelperUpdate("1.3.31", "chrome", () => port, 50);
+    (chrome.runtime as { lastError?: { message: string } }).lastError = {
+      message: "Native host has exited.",
+    };
+    port.drop();
+    await expect(pending).resolves.toEqual({
+      ok: false,
+      code: "Native host has exited.",
+      rolledBack: false,
+    });
   });
 
   it("keeps a checksum failure as a rollback instead of throwing", async () => {
@@ -127,7 +162,10 @@ describe("extension update helper", () => {
   it("waits for a Chrome storage callback instead of treating length 0 as empty", async () => {
     (chrome.storage.local.get as jest.Mock).mockImplementation(
       (key: string, callback: (items: Record<string, unknown>) => void) => {
-        setTimeout(() => callback({ [key]: key === "zhAuthenticatorAppliedUpdate" ? "1.3.32" : null }), 0);
+        setTimeout(
+          () => callback({ [key]: key === "zhAuthenticatorAppliedUpdate" ? "1.3.32" : null }),
+          0,
+        );
       },
     );
     (chrome.storage.local.remove as jest.Mock).mockImplementation(

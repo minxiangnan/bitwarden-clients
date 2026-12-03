@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -81,5 +83,82 @@ func TestRegisterWritesChromeAndFirefoxHosts(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(home, ".mozilla", "native-messaging-hosts", hostName+".json")); !os.IsNotExist(err) {
 		t.Fatal("host file remained")
+	}
+}
+
+func TestChromeManifestKeepsWindowsPathWithoutBOM(t *testing.T) {
+	exe := `C:\Users\minxi\AppData\Local\bitwarden-authenticator-helper\zh-authenticator-helper.exe`
+	body, err := hostManifest(exe, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = append(body, '\n')
+	if bytes.HasPrefix(body, []byte{0xEF, 0xBB, 0xBF}) || bytes.Contains(body, []byte{0xFF, 0xFE}) {
+		t.Fatalf("manifest encoding is not plain UTF-8: %x", body[:4])
+	}
+	if !bytes.Contains(body, []byte(`C:\\Users\\minxi\\AppData\\Local`)) {
+		t.Fatalf("backslashes were not escaped: %s", body)
+	}
+	if err := validateChromeManifest(body, exe); err != nil {
+		t.Fatal(err)
+	}
+	bom := append([]byte{0xEF, 0xBB, 0xBF}, body...)
+	if err := validateChromeManifest(bom, exe); err == nil {
+		t.Fatal("UTF-8 BOM was accepted")
+	}
+	utf16 := []byte{0xFF, 0xFE, '{', 0x00}
+	if err := validateChromeManifest(utf16, exe); err == nil {
+		t.Fatal("UTF-16 was accepted")
+	}
+}
+
+func TestCallerOriginAllowsTheExtensionWithOrWithoutSlash(t *testing.T) {
+	if !callerAllowed("chrome-extension://" + extensionID + "/") {
+		t.Fatal("trailing slash")
+	}
+	if !callerAllowed("chrome-extension://" + extensionID) {
+		t.Fatal("no slash")
+	}
+	if callerAllowed("chrome-extension://other/") {
+		t.Fatal("other extension")
+	}
+	if !callerAllowed("moz-extension://1234/") {
+		t.Fatal("firefox")
+	}
+}
+
+func TestStatusFrameReportsReady(t *testing.T) {
+	home := t.TempDir()
+	ext := filepath.Join(home, "ext")
+	if err := os.Mkdir(ext, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ext, "manifest.json"), []byte(chromeManifest("1")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := filepath.Join(home, "config.json")
+	if err := os.WriteFile(cfg, []byte(`{"extensionPath":"`+ext+`"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ZH_HELPER_CONFIG", cfg)
+	input, writer := io.Pipe()
+	var output bytes.Buffer
+	done := make(chan error, 1)
+	go func() {
+		done <- serve(input, &output)
+	}()
+	if err := writeFrame(writer, map[string]string{"command": "status"}); err != nil {
+		t.Fatal(err)
+	}
+	_ = writer.Close()
+	if err := <-done; err != nil && err.Error() != "EOF" {
+		t.Fatal(err)
+	}
+	body, err := readFrame(&output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), `"ready":true`) {
+		t.Fatalf("%s", body)
 	}
 }

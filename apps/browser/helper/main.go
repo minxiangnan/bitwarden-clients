@@ -30,6 +30,7 @@ func main() {
 func dispatch(args []string) int {
 	if len(args) == 1 && isCallerOrigin(args[0]) {
 		if !callerAllowed(args[0]) {
+			fmt.Fprintf(os.Stderr, "rejected origin: %s\n", args[0])
 			return 1
 		}
 		return serveStatus()
@@ -63,7 +64,9 @@ func isCallerOrigin(arg string) bool {
 }
 
 func callerAllowed(origin string) bool {
-	if origin == "chrome-extension://"+extensionID+"/" {
+	origin = strings.Trim(origin, `"'`)
+	trimmed := strings.TrimRight(origin, "/")
+	if strings.EqualFold(trimmed, "chrome-extension://"+extensionID) {
 		return true
 	}
 	return strings.HasPrefix(origin, "moz-extension://") && strings.HasSuffix(origin, "/")
