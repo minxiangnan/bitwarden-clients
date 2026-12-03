@@ -2816,6 +2816,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
         "passwords",
         "regeneratePassword",
         "saveToBitwarden",
+        "secondFactorEnabled",
         "toggleBitwardenVaultOverlay",
         "totpCodeAria",
         "totpSecondsSpanAria",
