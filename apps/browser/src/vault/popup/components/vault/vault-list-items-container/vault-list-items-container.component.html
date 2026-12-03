@@ -111,7 +111,7 @@
             </div>
             <span class="tw-inline-flex tw-max-w-full tw-min-w-0 tw-items-center tw-gap-1">
               <span data-testid="item-name" class="tw-truncate">{{ cipher.name }}</span>
-              @if (secondFactorIds().has(cipher.id)) {
+              @if (secondFactorIds().has(cipher.id.toString())) {
                 <app-second-factor-mark />
               }
             </span>

@@ -10,7 +10,7 @@ export const SECOND_FACTOR_MARK_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="none" stroke="#C2552D" stroke-width="1.4" stroke-linejoin="round" d="M8 1.6 13 3.6v3.8c0 3-2 4.9-5 6-3-1.1-5-3-5-6V3.6L8 1.6z"/><circle cx="8" cy="8.1" r="2.15" fill="#FFFDF9" stroke="#C2552D" stroke-width="1.2"/><path fill="none" stroke="#C2552D" stroke-width="1.2" stroke-linecap="round" d="M8 6.8V8.1l1 .7"/></svg>';
 
 type SecondFactorCipher = {
-  id?: string | null;
+  id?: unknown;
   type: number;
   login?: {
     totp?: string | null;
@@ -44,8 +44,8 @@ export function secondFactorCipherIds(
   }
   const ids = new Set<string>();
   for (const cipher of ciphers) {
-    const id = cipher.id;
-    if (cipher.type !== CipherType.Login || !id) {
+    const id = cipher.id == null ? "" : String(cipher.id);
+    if (cipher.type !== CipherType.Login || id === "") {
       continue;
     }
     if (cipher.login?.totp?.trim() || linked.has(id) || matchesAccount(cipher, live)) {
