@@ -583,7 +583,7 @@ describe("AutofillService", () => {
 
       expect(BrowserApi.executeScriptInTab).toHaveBeenCalledWith(tabMock.id, {
         file: "content/content-message-handler.js",
-        frameId: 0,
+        frameId: sender.frameId,
         ...defaultExecuteScriptOptions,
       });
     });
@@ -2020,6 +2020,70 @@ describe("AutofillService", () => {
       expect(AutofillService.fillByOpid).not.toHaveBeenCalled();
       expect(AutofillService.setFillScriptForFocus).not.toHaveBeenCalled();
       expect(value).toBeNull();
+    });
+
+    it("splits a Tencent sub-account username across the owner and sub-user boxes", async () => {
+      const clear = {
+        htmlClass: "",
+        title: "",
+        "label-left": "",
+        "label-right": "",
+        "label-top": "",
+        "label-tag": "",
+        "label-aria": "",
+        autoCompleteType: "",
+        form: "login",
+        viewable: true,
+      };
+      const account = createAutofillFieldMock({
+        opid: "owner",
+        htmlID: "ownerUin",
+        htmlName: "ownerUin",
+        placeholder: "主账号 ID",
+        elementNumber: 1,
+        type: "text",
+        ...clear,
+      });
+      const user = createAutofillFieldMock({
+        opid: "sub",
+        htmlID: "sub-username",
+        htmlName: "username",
+        placeholder: "子用户名",
+        elementNumber: 2,
+        type: "text",
+        ...clear,
+      });
+      const password = createAutofillFieldMock({
+        opid: "pw",
+        htmlID: "password",
+        htmlName: "password",
+        placeholder: "密码",
+        elementNumber: 3,
+        type: "password",
+        ...clear,
+      });
+      pageDetails.fields = [account, user, password];
+      options.cipher.login.username = "minxiangnan@100048904276";
+      options.cipher.login.password = "pw-value";
+      jest.spyOn(AutofillService, "fillByOpid");
+
+      await autofillService["generateLoginFillScript"](fillScript, pageDetails, {}, options);
+
+      expect(AutofillService.fillByOpid).toHaveBeenCalledWith(
+        expect.anything(),
+        account,
+        "100048904276",
+      );
+      expect(AutofillService.fillByOpid).toHaveBeenCalledWith(
+        expect.anything(),
+        user,
+        "minxiangnan",
+      );
+      expect(AutofillService.fillByOpid).toHaveBeenCalledWith(
+        expect.anything(),
+        password,
+        "pw-value",
+      );
     });
 
     it("sets whether the fill requires insecure page confirmation within the fill script", async () => {

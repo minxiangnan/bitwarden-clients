@@ -585,6 +585,59 @@ export function isAccountIdFieldBeforePassword(
   return ordered.slice(fieldPos + 1).some((entry) => isVisibleLoginPasswordField(entry.candidate));
 }
 
+const SUB_USER_HINT = /子用户|子账号|子帐号|用户名|username|user\s*name|ram\s*用户/iu;
+
+export type SubAccountFieldValues = {
+  account: AutofillField;
+  user: AutofillField;
+  accountValue: string;
+  userValue: string;
+};
+
+/**
+ * A stored `子用户名@主账号` (or `user@tenant`) split across two boxes.
+ *
+ * The split runs only when the page has both an account-id box and a separate
+ * sub-user box before the password. One combined box keeps the whole username,
+ * including a Tencent placeholder that mentions both parts.
+ */
+export function subAccountFieldValues(
+  pageDetails: AutofillPageDetails,
+  passwordField: AutofillField,
+  username: string,
+): SubAccountFieldValues | null {
+  const at = username.indexOf("@");
+  if (at <= 0 || at >= username.length - 1) {
+    return null;
+  }
+  const userValue = username.slice(0, at).trim();
+  const accountValue = username.slice(at + 1).trim();
+  if (!userValue || !accountValue) {
+    return null;
+  }
+
+  const ordered = fieldsInDocumentOrder(pageDetails);
+  const passwordPos = ordered.findIndex((entry) => sameField(entry.candidate, passwordField));
+  if (passwordPos < 0) {
+    return null;
+  }
+  const preceding = ordered
+    .slice(0, passwordPos)
+    .map((entry) => entry.candidate)
+    .filter((field) => isVisibleLoginTextField(field));
+  const account = preceding.find((field) => isAccountIdFieldBeforePassword(field, pageDetails));
+  if (!account) {
+    return null;
+  }
+  const user = preceding.find(
+    (field) => !sameField(field, account) && SUB_USER_HINT.test(fieldTextValues(field).join(" ")),
+  );
+  if (!user) {
+    return null;
+  }
+  return { account, user, accountValue, userValue };
+}
+
 /**
  * The visible text, email, or tel input that sits closest before `passwordField`.
  * Readonly is ignored: some login pages keep the account box readonly until the

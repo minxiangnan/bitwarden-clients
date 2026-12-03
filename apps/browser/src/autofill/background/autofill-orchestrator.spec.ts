@@ -678,8 +678,9 @@ describe("DefaultAutofillOrchestrator", () => {
       autofillService.collectPageDetailsFromTab$.mockReturnValue(of([]));
 
       autofillOrchestrator.autofillActiveTabFromCommand(pageDetail(1, 0).tab);
-      await flushPromises();
+      await new Promise((resolve) => setTimeout(resolve, 600));
 
+      expect(autofillService.reinjectAutofillScripts).toHaveBeenCalled();
       expect(autofillService.doAutoFill).not.toHaveBeenCalled();
       expect(accountService.setAccountActivity).not.toHaveBeenCalled();
     });
@@ -792,9 +793,11 @@ describe("DefaultAutofillOrchestrator", () => {
       // The tab is removed while the first is in flight: the queued second is abandoned.
       removeTab(1);
       inFlight.resolve({ outcome: AutofillOutcome.Absent });
-      await flushPromises();
+      await new Promise((resolve) => setTimeout(resolve, 600));
 
-      expect(autofillService.doAutoFill).toHaveBeenCalledTimes(1);
+      // The in-flight fill placed nothing, so that same fill re-injects and tries
+      // once more. The queued command is still abandoned with the tab.
+      expect(autofillService.doAutoFill).toHaveBeenCalledTimes(2);
     });
 
     it("runs page-load fills for different frames of the same tab concurrently", async () => {
@@ -851,6 +854,7 @@ describe("DefaultAutofillOrchestrator", () => {
       // The complement of the drop cases: a request for a live tab passes the gate and fills.
       liveTabs$.next(new Set([1]));
       autofillService.collectPageDetailsFromTab$.mockReturnValue(of([pageDetail(1, 0)]));
+      autofillService.doAutoFill.mockResolvedValue({ outcome: AutofillOutcome.Filled });
 
       autofillOrchestrator.autofillActiveTabFromCommand(pageDetail(1, 0).tab);
       await flushPromises();
@@ -891,6 +895,7 @@ describe("DefaultAutofillOrchestrator", () => {
 
       // The pipe is healthy again, so a fill dispatches through the gate — never failing open.
       autofillService.collectPageDetailsFromTab$.mockReturnValue(of([pageDetail(1, 0)]));
+      autofillService.doAutoFill.mockResolvedValue({ outcome: AutofillOutcome.Filled });
       orchestrator.autofillActiveTabFromCommand(pageDetail(1, 0).tab);
       await jest.advanceTimersByTimeAsync(0);
 
@@ -938,6 +943,7 @@ describe("DefaultAutofillOrchestrator", () => {
       orchestrator.init();
 
       autofillService.collectPageDetailsFromTab$.mockReturnValue(of([pageDetail(1, 0)]));
+      autofillService.doAutoFill.mockResolvedValue({ outcome: AutofillOutcome.Filled });
       orchestrator.autofillActiveTabFromCommand(pageDetail(1, 0).tab);
       await flushPromises();
       // Not dispatched yet — the live-tab set has not emitted.
@@ -955,6 +961,7 @@ describe("DefaultAutofillOrchestrator", () => {
         return true;
       });
       autofillService.collectPageDetailsFromTab$.mockReturnValue(of([pageDetail(1, 0)]));
+      autofillService.doAutoFill.mockResolvedValue({ outcome: AutofillOutcome.Filled });
 
       autofillOrchestrator.autofillActiveTabFromCommand(pageDetail(1, 0).tab);
       await flushPromises();
@@ -968,6 +975,7 @@ describe("DefaultAutofillOrchestrator", () => {
       // A dropped forged request must not consume or reroute a subsequent legitimate fill.
       liveTabs$.next(new Set([1]));
       autofillService.collectPageDetailsFromTab$.mockReturnValue(of([pageDetail(1, 0)]));
+      autofillService.doAutoFill.mockResolvedValue({ outcome: AutofillOutcome.Filled });
 
       autofillOrchestrator.autofillActiveTabFromCommand(pageDetail(999, 0).tab);
       await flushPromises();
@@ -983,6 +991,7 @@ describe("DefaultAutofillOrchestrator", () => {
     it("logs and survives a failing fill so later fills still dispatch", async () => {
       autofillService.collectPageDetailsFromTab$.mockReturnValue(of([pageDetail(1, 0)]));
       autofillService.doAutoFill.mockRejectedValueOnce(new Error("boom"));
+      autofillService.doAutoFill.mockResolvedValue({ outcome: AutofillOutcome.Filled });
 
       autofillOrchestrator.autofillActiveTabFromCommand(pageDetail(1, 0).tab);
       await flushPromises();
@@ -1168,8 +1177,25 @@ describe("DefaultAutofillOrchestrator", () => {
         { id: "c1" } as any,
       );
 
+      expect(autofillService.reinjectAutofillScripts).toHaveBeenCalled();
       expect(autofillService.doAutoFill).not.toHaveBeenCalled();
       expect(result).toEqual({ outcome: AutofillOutcome.Absent });
+    });
+
+    it("re-injects every frame and fills again when the first pass finds no fields", async () => {
+      const pd = pageDetail(1, 0);
+      autofillService.collectPageDetailsFromTab$
+        .mockReturnValueOnce(of([]))
+        .mockReturnValue(of([pd]));
+      autofillService.doAutoFill.mockResolvedValue({ outcome: AutofillOutcome.Filled });
+
+      const result = await autofillOrchestrator.unsafeAutofillTabWithCipher(pd.tab, {
+        id: "c1",
+      } as any);
+
+      expect(autofillService.reinjectAutofillScripts).toHaveBeenCalledWith(pd.tab);
+      expect(autofillService.doAutoFill).toHaveBeenCalledTimes(1);
+      expect(result).toEqual({ outcome: AutofillOutcome.Filled });
     });
 
     it("abandons an unsafe fill when the target tab navigated since it was captured", async () => {

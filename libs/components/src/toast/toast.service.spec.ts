@@ -63,4 +63,16 @@ describe("ToastService", () => {
     expect(shown[0].config.toastClass).toBeUndefined();
     expect(shown[1].config.payload?.compact).toBe(false);
   });
+
+  it("replaces a second copy of the same error instead of stacking it", () => {
+    const { service, shown, removed } = setup();
+    const message = "无法在此页面上自动填充所选项目。请手动复制并粘贴。";
+
+    service.showToast({ variant: "error", title: null, message });
+    service.showToast({ variant: "error", title: null, message });
+
+    expect(removed).toEqual([1]);
+    expect(shown).toHaveLength(2);
+    expect(shown[1].config.payload).toEqual(expect.objectContaining({ message }));
+  });
 });

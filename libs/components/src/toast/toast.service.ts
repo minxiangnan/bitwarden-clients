@@ -4,6 +4,12 @@ import { IndividualConfig, ToastrService } from "ngx-toastr";
 import type { ToastComponent } from "./toast.component";
 import { calculateToastTimeout, isShortSuccessToast, SHORT_SUCCESS_TIMEOUT_MS } from "./utils";
 
+export type ToastAction = {
+  /** Visible label. The action must not put a secret in the toast text. */
+  label: string;
+  run: () => void;
+};
+
 export type ToastOptions = {
   /**
    * The duration the toast will persist in milliseconds
@@ -12,6 +18,8 @@ export type ToastOptions = {
   message: ReturnType<ToastComponent["message"]>;
   variant?: ReturnType<ToastComponent["variant"]>;
   title?: ReturnType<ToastComponent["title"]>;
+  /** Buttons drawn inside the toast, such as copy username / copy password. */
+  actions?: readonly ToastAction[];
 };
 
 /**
@@ -21,6 +29,9 @@ export type ToastOptions = {
 export class ToastService {
   /** The one short success toast currently on screen, so a repeat replaces it. */
   private compactToastId: number | null = null;
+  /** The error toast currently on screen, so the same message is not stacked. */
+  private errorToastId: number | null = null;
+  private errorToastKey: string | null = null;
 
   constructor(private toastrService: ToastrService) {}
 
@@ -29,6 +40,18 @@ export class ToastService {
     if (compact && this.compactToastId != null) {
       const previous = this.compactToastId;
       this.compactToastId = null;
+      this.toastrService.remove(previous);
+    }
+
+    const errorKey = this.messageKey(options.message);
+    if (
+      options.variant === "error" &&
+      this.errorToastId != null &&
+      this.errorToastKey === errorKey
+    ) {
+      const previous = this.errorToastId;
+      this.errorToastId = null;
+      this.errorToastKey = null;
       this.toastrService.remove(previous);
     }
 
@@ -45,6 +68,7 @@ export class ToastService {
         variant: options.variant,
         title: options.title,
         compact,
+        actions: options.actions ?? [],
       },
       timeOut,
     };
@@ -65,6 +89,20 @@ export class ToastService {
         }
       });
     }
+    if (options.variant === "error" && active != null) {
+      this.errorToastId = active.toastId;
+      this.errorToastKey = errorKey;
+      active.onHidden.subscribe(() => {
+        if (this.errorToastId === active.toastId) {
+          this.errorToastId = null;
+          this.errorToastKey = null;
+        }
+      });
+    }
+  }
+
+  private messageKey(message: ToastOptions["message"]): string {
+    return Array.isArray(message) ? message.join("\n") : message;
   }
 
   /**

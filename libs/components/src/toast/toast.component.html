@@ -38,6 +38,20 @@
         [label]="'close' | i18n"
       ></button>
     </div>
+    @if (actions().length) {
+      <div class="tw-flex tw-flex-wrap tw-gap-2 tw-px-2 tw-pb-2">
+        @for (action of actions(); track action.label) {
+          <button
+            type="button"
+            data-testid="toast-action"
+            class="tw-pointer-events-auto tw-rounded-md tw-border tw-border-solid tw-border-primary-600 tw-bg-background tw-px-2 tw-py-1 tw-text-xs tw-font-medium tw-text-primary-600"
+            (click)="action.run()"
+          >
+            {{ action.label }}
+          </button>
+        }
+      </div>
+    }
     <div class="tw-h-1 tw-w-full tw-bg-text-main/30" [style.width]="progressWidth() + '%'"></div>
   </div>
 }
