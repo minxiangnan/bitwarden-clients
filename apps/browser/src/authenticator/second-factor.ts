@@ -17,12 +17,12 @@ type SecondFactorLogin = {
 
 /**
  * A full cipher keeps login on `login` and a numeric type. A vault list row
- * keeps the same fields on `type.login`.
+ * keeps the same fields on `type.login`. Other list types are ignored.
  */
 type SecondFactorCipher = {
   id?: unknown;
-  type: number | string | { login?: SecondFactorLogin | null };
-  login?: SecondFactorLogin | null;
+  type?: unknown;
+  login?: unknown;
 };
 
 /**
@@ -66,12 +66,19 @@ export function secondFactorCipherIds(
 function loginOf(cipher: SecondFactorCipher): SecondFactorLogin | null {
   const type = cipher.type;
   if (typeof type === "number") {
-    return type === CipherType.Login ? (cipher.login ?? {}) : null;
+    return type === CipherType.Login ? asLogin(cipher.login) : null;
   }
   if (type != null && typeof type === "object" && "login" in type) {
-    return type.login ?? {};
+    return asLogin(type.login);
   }
   return null;
+}
+
+function asLogin(value: unknown): SecondFactorLogin {
+  if (value == null || typeof value !== "object") {
+    return {};
+  }
+  return value as SecondFactorLogin;
 }
 
 function matchesAccount(
