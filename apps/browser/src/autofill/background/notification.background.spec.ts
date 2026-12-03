@@ -1854,23 +1854,14 @@ describe("NotificationBackground", () => {
           username: "",
         };
 
-        it("and the user vault is locked, queue an add-login prompt", async () => {
+        it("and the user vault is locked, does not queue a prompt without a username", async () => {
           activeAccountStatusMock$.next(AuthenticationStatus.Locked);
 
           await notificationBackground.triggerCipherNotification(formEntryData, tab);
 
           expect(getAllDecryptedForUrlSpy).not.toHaveBeenCalled();
           expect(pushChangePasswordToQueueSpy).not.toHaveBeenCalled();
-          expect(pushAddLoginToQueueSpy).toHaveBeenCalledWith(
-            mockFormattedURI,
-            {
-              username: null,
-              url: formEntryData.uri,
-              password: formEntryData.password,
-            },
-            tab,
-            true,
-          );
+          expect(pushAddLoginToQueueSpy).not.toHaveBeenCalled();
         });
 
         it("and cipher update candidates only match `password`, do not trigger a notification (nothing to change)", async () => {
@@ -1894,7 +1885,7 @@ describe("NotificationBackground", () => {
           expect(pushAddLoginToQueueSpy).not.toHaveBeenCalled();
         });
 
-        it("and no cipher update candidates match `password`, trigger an update cipher notification with ALL cipher update candidates", async () => {
+        it("and no cipher update candidates match `password`, does not update logins that have no matching username", async () => {
           const storedCiphersForURL = [
             mock<CipherView>({
               id: "cipher-id-1",
@@ -1916,12 +1907,7 @@ describe("NotificationBackground", () => {
           await notificationBackground.triggerCipherNotification(formEntryData, tab);
 
           expect(pushAddLoginToQueueSpy).not.toHaveBeenCalled();
-          expect(pushChangePasswordToQueueSpy).toHaveBeenCalledWith(
-            ["cipher-id-1", "cipher-id-2", "cipher-id-3"],
-            mockFormattedURI,
-            formEntryData.password,
-            sender.tab,
-          );
+          expect(pushChangePasswordToQueueSpy).not.toHaveBeenCalled();
         });
 
         it("and no cipher update candidates match `password`, do not trigger an update cipher notification if the update cipher notification setting is disabled", async () => {
@@ -1950,22 +1936,14 @@ describe("NotificationBackground", () => {
           expect(pushAddLoginToQueueSpy).not.toHaveBeenCalled();
         });
 
-        it("and no ciphers are saved for the URL, trigger a new cipher notification", async () => {
+        it("and no ciphers are saved for the URL, does not save a password that has no username", async () => {
           activeAccountStatusMock$.next(AuthenticationStatus.Unlocked);
           getAllDecryptedForUrlSpy.mockResolvedValueOnce([]);
 
           await notificationBackground.triggerCipherNotification(formEntryData, tab);
 
           expect(pushChangePasswordToQueueSpy).not.toHaveBeenCalled();
-          expect(pushAddLoginToQueueSpy).toHaveBeenCalledWith(
-            mockFormattedURI,
-            {
-              username: formEntryData.username,
-              url: formEntryData.uri,
-              password: formEntryData.password,
-            },
-            sender.tab,
-          );
+          expect(pushAddLoginToQueueSpy).not.toHaveBeenCalled();
         });
       });
 
@@ -2208,23 +2186,14 @@ describe("NotificationBackground", () => {
           username: "",
         };
 
-        it("and the user vault is locked, trigger an unlock notification", async () => {
+        it("and the user vault is locked, does not queue a prompt without the current password", async () => {
           activeAccountStatusMock$.next(AuthenticationStatus.Locked);
 
           await notificationBackground.triggerCipherNotification(formEntryData, tab);
 
           expect(getAllDecryptedForUrlSpy).not.toHaveBeenCalled();
           expect(pushChangePasswordToQueueSpy).not.toHaveBeenCalled();
-          expect(pushAddLoginToQueueSpy).toHaveBeenCalledWith(
-            mockFormattedURI,
-            {
-              username: null,
-              url: formEntryData.uri,
-              password: formEntryData.newPassword,
-            },
-            tab,
-            true,
-          );
+          expect(pushAddLoginToQueueSpy).not.toHaveBeenCalled();
         });
 
         it("and cipher update candidates only match `newPassword`, do not trigger a notification (nothing to change)", async () => {
@@ -2248,7 +2217,7 @@ describe("NotificationBackground", () => {
           expect(pushAddLoginToQueueSpy).not.toHaveBeenCalled();
         });
 
-        it("and no cipher update candidates match `newPassword`, trigger an update cipher notification with ALL cipher update candidates", async () => {
+        it("and no cipher update candidates match `newPassword`, does not update logins without a current password", async () => {
           const storedCiphersForURL = [
             mock<CipherView>({
               id: "cipher-id-1",
@@ -2270,12 +2239,7 @@ describe("NotificationBackground", () => {
           await notificationBackground.triggerCipherNotification(formEntryData, tab);
 
           expect(pushAddLoginToQueueSpy).not.toHaveBeenCalled();
-          expect(pushChangePasswordToQueueSpy).toHaveBeenCalledWith(
-            ["cipher-id-1", "cipher-id-2", "cipher-id-3"],
-            mockFormattedURI,
-            formEntryData.newPassword,
-            sender.tab,
-          );
+          expect(pushChangePasswordToQueueSpy).not.toHaveBeenCalled();
         });
 
         it("and no cipher update candidates match `newPassword`, do not trigger an update cipher notification if the update cipher notification setting is disabled", async () => {
@@ -2304,22 +2268,14 @@ describe("NotificationBackground", () => {
           expect(pushAddLoginToQueueSpy).not.toHaveBeenCalled();
         });
 
-        it("and no ciphers are saved for the URL, trigger a new cipher notification", async () => {
+        it("and no ciphers are saved for the URL, does not save a new password that has no username", async () => {
           activeAccountStatusMock$.next(AuthenticationStatus.Unlocked);
           getAllDecryptedForUrlSpy.mockResolvedValueOnce([]);
 
           await notificationBackground.triggerCipherNotification(formEntryData, tab);
 
           expect(pushChangePasswordToQueueSpy).not.toHaveBeenCalled();
-          expect(pushAddLoginToQueueSpy).toHaveBeenCalledWith(
-            mockFormattedURI,
-            {
-              username: formEntryData.username,
-              url: formEntryData.uri,
-              password: formEntryData.newPassword,
-            },
-            sender.tab,
-          );
+          expect(pushAddLoginToQueueSpy).not.toHaveBeenCalled();
         });
       });
     });

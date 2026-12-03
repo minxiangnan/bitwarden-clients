@@ -1,10 +1,15 @@
+import { readFileSync } from "fs";
+import { join } from "path";
+
 import { CipherType } from "@bitwarden/common/vault/enums";
 import { genericPasswordNotes } from "@bitwarden/common/vault/utils/generic-password";
 
 import {
+  claimLoginPrompt,
   decideLoginPrompt,
   eventCommitsLogin,
   LoginPromptCipher,
+  loginPromptKey,
   readCapturedLogin,
   resolveCapturedPasswords,
   usernamesMatch,
@@ -146,24 +151,52 @@ describe("decideLoginPrompt", () => {
     ).toEqual({ action: "none" });
   });
 
-  it("lists every login when a password-only login matches none of them", () => {
+  it("does not update every login when a password has no username", () => {
     expect(
       decideLoginPrompt({
         ciphers: [ada, bob],
         username: "",
         password: "brand-new",
       }),
-    ).toEqual({ action: "update", cipherIds: ["ada", "bob"], password: "brand-new" });
+    ).toEqual({ action: "none" });
   });
 
-  it("saves when the url has no logins", () => {
+  it("does not save a password that has no username", () => {
     expect(
       decideLoginPrompt({
         ciphers: [],
         username: "",
         password: "only-pass",
       }),
-    ).toEqual({ action: "save", username: "", password: "only-pass" });
+    ).toEqual({ action: "none" });
+  });
+
+  it("treats surrounding spaces as the same password", () => {
+    expect(
+      decideLoginPrompt({
+        ciphers: [ada],
+        username: "ada@example.com",
+        password: "  old-pass  ",
+      }),
+    ).toEqual({ action: "none" });
+    expect(
+      decideLoginPrompt({
+        ciphers: [ada],
+        username: "ada@example.com",
+        password: "old-pass",
+        newPassword: "\u3000new-pass ",
+      }),
+    ).toEqual({ action: "update", cipherIds: ["ada"], password: "new-pass" });
+  });
+
+  it("does not update when the stored password only differs by surrounding spaces", () => {
+    expect(
+      decideLoginPrompt({
+        ciphers: [login("ada", "ada@example.com", "  old-pass ")],
+        username: "ada@example.com",
+        password: "old-pass",
+      }),
+    ).toEqual({ action: "none" });
   });
 
   it("ignores a generic password note on the same site", () => {
@@ -275,6 +308,120 @@ describe("resolveCapturedPasswords", () => {
     const typing = new KeyboardEvent("keydown", { key: "a" });
     expect(eventCommitsLogin(typing)).toBe(false);
     holder.remove();
+  });
+
+  it("ignores an instance password and its confirmation on a purchase page", () => {
+    const parsed = new DOMParser().parseFromString(
+      readFileSync(join(__dirname, "../spec/cloud-purchase.html"), "utf8"),
+      "text/html",
+    );
+    const holder = document.createElement("div");
+    holder.innerHTML = parsed.body.innerHTML;
+    document.body.append(holder);
+    const instance = holder.querySelector<HTMLInputElement>("[name='instance_password']");
+    const confirm = holder.querySelector<HTMLInputElement>("[name='instance_password_confirm']");
+    const search = holder.querySelector<HTMLInputElement>("[name='q']");
+    const coupon = holder.querySelector<HTMLInputElement>("[name='coupon']");
+    const sms = holder.querySelector<HTMLInputElement>("[name='sms']");
+    const quantity = holder.querySelector<HTMLInputElement>("[name='quantity']");
+    if (!instance || !confirm || !search || !coupon || !sms || !quantity) {
+      throw new Error("purchase fixture is missing a field");
+    }
+    instance.value = "root-secret";
+    confirm.value = "root-secret";
+    search.value = "云服务器";
+    coupon.value = "SAVE10";
+    sms.value = "123456";
+    quantity.value = "2";
+
+    expect(readCapturedLogin(document)).toEqual({
+      username: "",
+      password: "",
+      newPassword: "",
+      blocked: true,
+    });
+    expect(
+      decideLoginPrompt({
+        ciphers: [login("phone", "15952081586", "account-secret")],
+        username: "15952081586",
+        password: "",
+      }),
+    ).toEqual({ action: "none" });
+
+    const tab = holder.querySelector("button");
+    const click = new MouseEvent("click", { bubbles: true });
+    Object.defineProperty(click, "target", { value: tab });
+    expect(eventCommitsLogin(click)).toBe(false);
+    const enter = new KeyboardEvent("keydown", { key: "Enter" });
+    Object.defineProperty(enter, "target", { value: search });
+    expect(eventCommitsLogin(enter)).toBe(false);
+    holder.remove();
+  });
+
+  it("ignores root, database, ssh, remote, and wi-fi password fields", () => {
+    for (const label of ["Root Password", "数据库密码", "SSH 密码", "远程登录密码", "Wi-Fi 密码"]) {
+      const holder = document.createElement("form");
+      holder.innerHTML = `<label>${label}<input type="password"></label>`;
+      document.body.append(holder);
+      const field = holder.querySelector("input");
+      if (!field) {
+        throw new Error("missing password field");
+      }
+      field.value = "machine-secret";
+      expect(readCapturedLogin(holder).blocked).toBe(true);
+      expect(readCapturedLogin(holder).password).toBe("");
+      holder.remove();
+    }
+  });
+
+  it("does not read a hidden password or an autocomplete=off field with no login signal", () => {
+    const holder = document.createElement("div");
+    holder.innerHTML = `
+      <input type="hidden" name="password" value="hidden-secret">
+      <input type="password" autocomplete="off" value="off-secret">
+    `;
+    document.body.append(holder);
+    expect(readCapturedLogin(holder)).toEqual({
+      username: "",
+      password: "",
+      newPassword: "",
+      blocked: true,
+    });
+    holder.remove();
+  });
+
+  it("still reads a login form that has a username and a password", () => {
+    const holder = document.createElement("form");
+    holder.innerHTML = `
+      <label>手机号<input name="phone" type="tel"></label>
+      <label>密码<input type="password" name="password" autocomplete="current-password"></label>
+      <button type="submit">登录</button>
+    `;
+    document.body.append(holder);
+    const [phone, password] = holder.querySelectorAll("input");
+    phone.value = "15952081586";
+    password.value = "account-secret";
+    expect(readCapturedLogin(holder)).toEqual({
+      username: "15952081586",
+      password: "account-secret",
+      newPassword: "",
+    });
+    const button = holder.querySelector("button");
+    const click = new MouseEvent("click", { bubbles: true });
+    Object.defineProperty(click, "target", { value: button });
+    expect(eventCommitsLogin(click)).toBe(true);
+    holder.remove();
+  });
+
+  it("offers a capture once, then allows a different password", () => {
+    const seen = new Set<string>();
+    const first = loginPromptKey("Ada", " secret ", "update");
+    const again = loginPromptKey("ada", "secret", "update");
+    const next = loginPromptKey("ada", "other", "update");
+    expect(claimLoginPrompt(seen, first)).toBe(true);
+    expect(claimLoginPrompt(seen, again)).toBe(false);
+    expect(claimLoginPrompt(seen, next)).toBe(true);
+    expect(claimLoginPrompt(seen, again)).toBe(false);
   });
 
   it("uses autocomplete when the confirm field is still empty", () => {

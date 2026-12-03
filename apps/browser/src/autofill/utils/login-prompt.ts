@@ -22,8 +22,16 @@ export type LoginPromptDecision =
 
 const EMAIL_USERNAME = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 
-/** Trim ordinary and ideographic spaces. Passwords are never passed through this. */
+/** Trim ordinary and ideographic spaces. */
 export function trimUsername(value: string | null | undefined): string {
+  return (value ?? "").replace(/^[\s\u3000]+|[\s\u3000]+$/gu, "");
+}
+
+/**
+ * Trim only the ends of a password. The comparison treats " secret " and
+ * "secret" as the same password. Characters in the middle stay as typed.
+ */
+function trimSecret(value: string | null | undefined): string {
   return (value ?? "").replace(/^[\s\u3000]+|[\s\u3000]+$/gu, "");
 }
 
@@ -63,7 +71,7 @@ function participates(cipher: LoginPromptCipher): boolean {
 }
 
 function storedPassword(cipher: LoginPromptCipher): string {
-  return cipher.login?.password ?? "";
+  return trimSecret(cipher.login?.password);
 }
 
 /**
@@ -74,8 +82,8 @@ export function passwordToStore(
   password: string | null | undefined,
   newPassword: string | null | undefined,
 ): string | null {
-  const current = password ?? "";
-  const next = newPassword ?? "";
+  const current = trimSecret(password);
+  const next = trimSecret(newPassword);
   const hasCurrent = current.length > 0;
   const hasNext = next.length > 0;
   if (!hasCurrent && !hasNext) {
@@ -92,10 +100,10 @@ export function passwordToStore(
  *
  * With a username, only logins for that username are candidates. A different
  * account on the same site is a new save, even when the passwords coincide.
- * Without a username, a change-password form (old plus new) prefers logins
- * whose current password is the old one; otherwise every login whose password
- * differs is listed so the user can pick. A single password that is already
- * stored is not a prompt.
+ * Without a username, only an explicit change-password form (current and new,
+ * and they differ) can update. A password by itself is not a save and not an
+ * update: that is how a server, instance, or root password was offered as a
+ * change to the account the user had already signed in with.
  */
 export function decideLoginPrompt(input: {
   ciphers: LoginPromptCipher[];
@@ -125,22 +133,14 @@ export function decideLoginPrompt(input: {
     };
   }
 
-  if (logins.length === 0) {
-    return { action: "save", username: "", password: next };
-  }
-
-  const current = input.password ?? "";
-  const distinctNewPassword =
-    (input.newPassword ?? "").length > 0 && input.newPassword !== input.password;
-  if (!distinctNewPassword) {
-    if (logins.some((cipher) => storedPassword(cipher) === next)) {
-      return { action: "none" };
-    }
-    return {
-      action: "update",
-      cipherIds: logins.map((cipher) => cipher.id).filter((id): id is string => !!id),
-      password: next,
-    };
+  const current = trimSecret(input.password);
+  const updated = trimSecret(input.newPassword);
+  // Both boxes are required. A lone new-password field is not a change form.
+  const distinctNewPassword = current.length > 0 && updated.length > 0 && updated !== current;
+  // No username and no current+new pair. A lone password, including one that
+  // matches nothing stored, is not a login and not a change-password form.
+  if (!distinctNewPassword || logins.length === 0) {
+    return { action: "none" };
   }
 
   let candidates = logins.filter((cipher) => storedPassword(cipher) !== next);
@@ -170,6 +170,41 @@ const NEW_PASSWORD_HINT =
   /new[-_\s]?password|confirm[-_\s]?password|pwdcheck|新密码|确认密码|确认新密码|重复密码|再次输入/i;
 const CURRENT_PASSWORD_HINT =
   /current[-_\s]?password|old[-_\s]?password|change[-_\s]?password|update[-_\s]?password|旧密码|当前密码|原密码|现密码/i;
+
+/**
+ * A password for a machine, database, or network, not for the account that is
+ * signed in. Setting one must not update the stored login.
+ */
+const NON_ACCOUNT_SECRET =
+  /实例|云主机|主机密码|服务器密码|机器密码|面板密码|数据库|远程密码|远程登录|instance[-_\s]?pass|root[-_\s]?pass|server[-_\s]?pass|database[-_\s]?pass|os[-_\s]?pass|ssh[-_\s]?pass|wi-?fi|wlan|vnc[-_\s]?pass|rdp[-_\s]?pass/i;
+
+export function isNonAccountSecretHint(hint: string | null | undefined): boolean {
+  const text = hint ?? "";
+  if (NON_ACCOUNT_SECRET.test(text)) {
+    return true;
+  }
+  // "SSH 密码" and "Root Password" put the machine word and the password word
+  // next to each other without a single token.
+  return /ssh|root|vnc|rdp|wifi|wi-fi|wlan/i.test(text) && /pass|密码|密碼/i.test(text);
+}
+
+/** One prompt per username, password, and kind. A later different password can still show. */
+export function loginPromptKey(
+  username: string,
+  password: string,
+  kind: "save" | "update",
+): string {
+  return `${trimUsername(username).toLowerCase()}|${trimSecret(password)}|${kind}`;
+}
+
+/** Returns false when this capture was already offered. */
+export function claimLoginPrompt(seen: Set<string>, key: string): boolean {
+  if (seen.has(key)) {
+    return false;
+  }
+  seen.add(key);
+  return true;
+}
 
 function passwordRole(field: CapturedPasswordField): "new" | "current" | "unknown" {
   const autocomplete = (field.autocomplete ?? "").toLowerCase();
@@ -239,6 +274,11 @@ export type CapturedLogin = {
   username: string;
   password: string;
   newPassword: string;
+  /**
+   * Password fields were on the page, and none of them belong to an account
+   * login. Callers must not reuse a login captured earlier.
+   */
+  blocked?: boolean;
 };
 
 const PASSWORD_HINT = /password|passwd|密码|密碼/i;
@@ -246,13 +286,36 @@ const USERNAME_HINT =
   /user|email|e-mail|login|account|identifier|loginfmt|phone|mobile|tel|手机|邮箱|邮件|账号|帐号|账户|用户名|用户/i;
 const SEARCH_HINT = /search|query|\bq\b|find|filter|搜索|查找/i;
 const COMMENT_HINT = /评论|留言|comment/i;
-const CODE_HINT = /captcha|otp|one-time|totp|验证码|校验码|短信码|动态码/i;
+const CODE_HINT = /captcha|otp|one-time|totp|验证码|校验码|短信码|动态码|短信|sms/i;
+const COUPON_HINT = /coupon|promo|voucher|优惠|折扣码|兑换码|兑换券/i;
+const SKIPPED_USERNAME_TYPES = new Set([
+  "hidden",
+  "submit",
+  "button",
+  "checkbox",
+  "radio",
+  "file",
+  "image",
+  "search",
+  "range",
+  "date",
+  "time",
+  "color",
+  "url",
+]);
+
+function nearbyLabel(field: HTMLInputElement): string {
+  const previous = field.previousElementSibling?.textContent ?? "";
+  const parent = field.parentElement;
+  const parentText = parent && parent.childElementCount <= 4 ? (parent.textContent ?? "") : "";
+  return `${previous} ${parentText}`.replace(/\s+/g, " ").trim().slice(0, 80);
+}
 
 function fieldHint(field: HTMLInputElement): string {
   const labelText = Array.from(field.labels ?? [])
     .map((node) => node.textContent ?? "")
     .join(" ");
-  return `${field.name} ${field.id} ${field.placeholder} ${field.getAttribute("autocomplete") ?? ""} ${field.getAttribute("aria-label") ?? ""} ${labelText}`;
+  return `${field.name} ${field.id} ${field.placeholder} ${field.getAttribute("autocomplete") ?? ""} ${field.getAttribute("aria-label") ?? ""} ${labelText} ${nearbyLabel(field)}`;
 }
 
 function fieldValue(field: HTMLInputElement): string {
@@ -263,9 +326,11 @@ function isSearchOrCode(field: HTMLInputElement): boolean {
   const hint = fieldHint(field);
   if (
     field.type === "search" ||
+    (field.type === "number" && !USERNAME_HINT.test(hint)) ||
     SEARCH_HINT.test(hint) ||
     COMMENT_HINT.test(hint) ||
-    CODE_HINT.test(hint)
+    CODE_HINT.test(hint) ||
+    COUPON_HINT.test(hint)
   ) {
     return true;
   }
@@ -299,24 +364,39 @@ function isPasswordLike(field: HTMLInputElement): boolean {
  * numeric account box counts as the username. Old, new, and confirm boxes are
  * split into the current password and the password to store.
  */
+function emptyCapture(blocked = false): CapturedLogin {
+  return blocked
+    ? { username: "", password: "", newPassword: "", blocked: true }
+    : { username: "", password: "", newPassword: "" };
+}
+
+/**
+ * `autocomplete="off"` with no login label and no account username is not a
+ * login password. A field named `password` still is.
+ */
+function isIgnorableOffPassword(field: HTMLInputElement, pageHasUsername: boolean): boolean {
+  const autocomplete = (field.getAttribute("autocomplete") ?? "").toLowerCase();
+  if (autocomplete !== "off" || pageHasUsername) {
+    return false;
+  }
+  const hint = fieldHint(field);
+  return (
+    !PASSWORD_HINT.test(hint) && !CURRENT_PASSWORD_HINT.test(hint) && !NEW_PASSWORD_HINT.test(hint)
+  );
+}
+
 export function readCapturedLogin(root: ParentNode): CapturedLogin {
   const inputs = Array.from(root.querySelectorAll<HTMLInputElement>("input"));
-  const passwords = inputs.filter(isPasswordLike).map((field) => ({
-    value: fieldValue(field),
-    autocomplete: field.getAttribute("autocomplete"),
-    hint: fieldHint(field),
-  }));
-  const resolved = resolveCapturedPasswords(passwords);
-  const passwordFields = new Set(inputs.filter(isPasswordLike));
+  const passwordFields = inputs.filter(isPasswordLike);
+  if (passwordFields.some((field) => isNonAccountSecretHint(fieldHint(field)))) {
+    return emptyCapture(true);
+  }
+  const passwordFieldSet = new Set(passwordFields);
   const candidates = inputs.filter(
     (field) =>
-      !passwordFields.has(field) &&
+      !passwordFieldSet.has(field) &&
       !field.disabled &&
-      field.type !== "hidden" &&
-      field.type !== "submit" &&
-      field.type !== "button" &&
-      field.type !== "checkbox" &&
-      field.type !== "radio" &&
+      !SKIPPED_USERNAME_TYPES.has(field.type) &&
       !isSearchOrCode(field),
   );
 
@@ -353,15 +433,43 @@ export function readCapturedLogin(root: ParentNode): CapturedLogin {
     }
   }
 
+  const accountPasswords = passwordFields.filter(
+    (field) => !isIgnorableOffPassword(field, username.length > 0),
+  );
+  if (passwordFields.length > 0 && accountPasswords.length === 0) {
+    return emptyCapture(true);
+  }
+  const resolved = resolveCapturedPasswords(
+    accountPasswords.map((field) => ({
+      value: fieldValue(field),
+      autocomplete: field.getAttribute("autocomplete"),
+      hint: fieldHint(field),
+    })),
+  );
+
   return { username, password: resolved.password, newPassword: resolved.newPassword };
 }
 
-/** Submit, Enter, and a button click commit the login. Typing does not. */
+const LOGIN_CONTROL =
+  /登录|登陆|登入|sign[\s-]*in|log[\s-]*in|submit|change[\s-]*password|修改密码|更新密码|重置密码|下一步|继续/i;
+
+/**
+ * Submit and Enter commit a login. A button commits only when it submits, or
+ * when it belongs to a form that actually has an account password. A product
+ * tab on a page the user is already using does not.
+ */
 export function eventCommitsLogin(event: Event): boolean {
   if (event.type === "submit" || event.type === "pagehide") {
     return true;
   }
   if (event.type === "keydown" && (event as KeyboardEvent).key === "Enter") {
+    const target = event.target;
+    if (
+      target instanceof HTMLInputElement &&
+      (target.type === "search" || target.type === "number" || isSearchOrCode(target))
+    ) {
+      return false;
+    }
     return true;
   }
   if (event.type !== "click" && event.type !== "pointerdown") {
@@ -371,5 +479,24 @@ export function eventCommitsLogin(event: Event): boolean {
   if (!(target instanceof Element)) {
     return false;
   }
-  return target.closest("button, [type='submit'], [role='button']") != null;
+  const control = target.closest("button, [type='submit'], [role='button']");
+  if (!control) {
+    return false;
+  }
+  if (control.getAttribute("type") === "submit") {
+    return true;
+  }
+  const label = (control.textContent ?? "").replace(/\s+/g, " ");
+  // The login button can sit outside the form, and the form may already be gone.
+  if (LOGIN_CONTROL.test(label)) {
+    return true;
+  }
+  const form = control.closest("form");
+  if (form) {
+    const captured = readCapturedLogin(form);
+    if (!captured.blocked && (captured.password || captured.newPassword)) {
+      return true;
+    }
+  }
+  return false;
 }

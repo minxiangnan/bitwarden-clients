@@ -1,3 +1,6 @@
+import { readFileSync } from "fs";
+import { join } from "path";
+
 import { mock, MockProxy } from "jest-mock-extended";
 
 import {
@@ -1755,6 +1758,68 @@ describe("AutofillOverlayContentService", () => {
           input.remove();
           autofillOverlayContentService["removeHistoryFlush"]();
           globalThis.history.pushState({}, "", "/");
+        });
+
+        it("does not flush an instance password when the purchase page navigates", () => {
+          const previousBody = document.body.innerHTML;
+          const previousUrl = globalThis.location.pathname;
+          const parsed = new DOMParser().parseFromString(
+            readFileSync(join(__dirname, "../spec/cloud-purchase.html"), "utf8"),
+            "text/html",
+          );
+          document.body.innerHTML = parsed.body.innerHTML;
+          const instance = document.querySelector<HTMLInputElement>("[name='instance_password']");
+          const confirm = document.querySelector<HTMLInputElement>(
+            "[name='instance_password_confirm']",
+          );
+          if (!instance || !confirm) {
+            throw new Error("purchase fixture is missing a password field");
+          }
+          instance.value = "root-secret";
+          confirm.value = "root-secret";
+          autofillOverlayContentService["lastNonEmptyLoginFields"] = {
+            username: "15952081586",
+            password: "account-secret",
+            newPassword: "",
+          };
+          autofillOverlayContentService["installHistoryFlush"]();
+          sendExtensionMessageSpy.mockClear();
+
+          try {
+            globalThis.history.pushState({}, "", "/buy/jp-bgp");
+
+            expect(sendExtensionMessageSpy).toHaveBeenCalledWith(
+              "formFieldSubmitted",
+              expect.objectContaining({
+                username: "",
+                password: "",
+                newPassword: "",
+                committed: true,
+              }),
+            );
+            expect(sendExtensionMessageSpy).not.toHaveBeenCalledWith(
+              "formFieldSubmitted",
+              expect.objectContaining({ password: "root-secret" }),
+            );
+            expect(sendExtensionMessageSpy).not.toHaveBeenCalledWith(
+              "formFieldSubmitted",
+              expect.objectContaining({ password: "account-secret" }),
+            );
+            expect(sendExtensionMessageSpy).not.toHaveBeenCalledWith(
+              "formFieldSubmitted",
+              expect.objectContaining({ username: "15952081586" }),
+            );
+            const callsBeforePointer = sendExtensionMessageSpy.mock.calls.length;
+            const tab = document.querySelector("button");
+            const pointer = new MouseEvent("pointerdown", { bubbles: true });
+            Object.defineProperty(pointer, "target", { value: tab });
+            autofillOverlayContentService["flushCapturedLoginOnPointer"](pointer);
+            expect(sendExtensionMessageSpy.mock.calls.length).toBe(callsBeforePointer);
+          } finally {
+            autofillOverlayContentService["removeHistoryFlush"]();
+            document.body.innerHTML = previousBody;
+            globalThis.history.pushState({}, "", previousUrl);
+          }
         });
 
         it("sends a `formFieldSubmitted` message to the background on submission of the form", async () => {

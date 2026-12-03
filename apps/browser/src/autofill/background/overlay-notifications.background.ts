@@ -186,6 +186,13 @@ export class OverlayNotificationsBackground implements OverlayNotificationsBackg
 
     const { uri, username, password, newPassword } = message;
     if (!username && !password && !newPassword) {
+      // A page that is not a login (for example a server-password form) drops
+      // the login captured earlier so a later request cannot reopen it.
+      if (message.committed) {
+        this.modifyLoginCipherFormData.delete(tabId);
+        this.capturedUsernames.delete(tabId);
+        this.clearNotificationFallbackTimeout();
+      }
       return;
     }
 
@@ -196,7 +203,7 @@ export class OverlayNotificationsBackground implements OverlayNotificationsBackg
     }
 
     this.clearLoginCipherFormDataSubject.next();
-    const formData = { uri, username, password, newPassword };
+    const formData: ModifyLoginCipherFormData = { uri, username, password, newPassword };
     const origin = this.senderOrigin(sender);
     if (formData.username) {
       this.capturedUsernames.set(tabId, {
@@ -204,7 +211,9 @@ export class OverlayNotificationsBackground implements OverlayNotificationsBackg
         username: formData.username,
         expiresAt: Date.now() + this.capturedUsernameTtlMs,
       });
-    } else {
+    } else if (!message.committed || formData.password || formData.newPassword) {
+      // A password step may omit the username. A click that has no password
+      // must not pick up the account from a login that already finished.
       const remembered = this.capturedUsername(tabId, origin);
       if (remembered) {
         formData.username = remembered;
@@ -214,8 +223,19 @@ export class OverlayNotificationsBackground implements OverlayNotificationsBackg
     const existingModifyLoginData = this.modifyLoginCipherFormData.get(tabId);
     if (existingModifyLoginData) {
       formData.username = formData.username || existingModifyLoginData.username;
-      formData.password = formData.password || existingModifyLoginData.password;
-      formData.newPassword = formData.newPassword || existingModifyLoginData.newPassword;
+      // A committed click with no password is not a new login. Keep the
+      // earlier password only while the user is still filling the same form.
+      const stillTyping = !message.committed || !!formData.password || !!formData.newPassword;
+      if (stillTyping) {
+        formData.password = formData.password || existingModifyLoginData.password;
+        formData.newPassword = formData.newPassword || existingModifyLoginData.newPassword;
+        if (existingModifyLoginData.committed) {
+          formData.committed = true;
+        }
+      }
+    }
+    if (message.committed && (formData.password || formData.newPassword)) {
+      formData.committed = true;
     }
 
     this.modifyLoginCipherFormData.set(tabId, formData);
@@ -226,20 +246,15 @@ export class OverlayNotificationsBackground implements OverlayNotificationsBackg
     if (!formData.password && !formData.newPassword) {
       return;
     }
-    // Submit, Enter, and a button click already hold the values. Open the prompt
-    // now. The 1.5s timer is only for a password that was typed and then left.
-    if (message.committed) {
-      void this.setupNotificationInitTrigger(tabId, "", formData);
+    // Typing stores the fields. Only a submit, Enter, or a login button opens
+    // the bar, and that capture is then dropped so the next request cannot
+    // open it again.
+    if (!formData.committed) {
       return;
     }
-    this.notificationFallbackTimeout = setTimeout(() => {
-      const modifyLoginData = this.modifyLoginCipherFormData.get(tabId);
-      if (modifyLoginData) {
-        this.setupNotificationInitTrigger(tabId, "", modifyLoginData).catch((error) =>
-          this.logService.error(error),
-        );
-      }
-    }, 1500);
+    this.modifyLoginCipherFormData.delete(tabId);
+    this.capturedUsernames.delete(tabId);
+    void this.setupNotificationInitTrigger(tabId, "", formData);
   };
 
   /**
@@ -513,6 +528,9 @@ export class OverlayNotificationsBackground implements OverlayNotificationsBackg
     if (!modifyLoginData) {
       return;
     }
+    // One shot. A later request on this tab must not open the same bar again.
+    this.modifyLoginCipherFormData.delete(details.tabId);
+    this.capturedUsernames.delete(details.tabId);
 
     this.setupNotificationInitTrigger(details.tabId, details.requestId, modifyLoginData).catch(
       (error) => this.logService.error(error),
@@ -801,6 +819,7 @@ export class OverlayNotificationsBackground implements OverlayNotificationsBackg
       username: next.username || previous.username,
       password: next.password || previous.password,
       newPassword: next.newPassword || previous.newPassword,
+      committed: next.committed || previous.committed,
     };
   }
 
