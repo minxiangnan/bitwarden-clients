@@ -204,7 +204,13 @@ export class OverlayNotificationsBackground implements OverlayNotificationsBackg
     }
 
     this.clearLoginCipherFormDataSubject.next();
-    const formData: ModifyLoginCipherFormData = { uri, username, password, newPassword };
+    const formData: ModifyLoginCipherFormData = {
+      uri,
+      username,
+      password,
+      newPassword,
+      promptKind: message.promptKind,
+    };
     const origin = this.senderOrigin(sender);
     if (formData.username) {
       this.capturedUsernames.set(tabId, {
@@ -233,6 +239,7 @@ export class OverlayNotificationsBackground implements OverlayNotificationsBackg
         if (existingModifyLoginData.committed) {
           formData.committed = true;
         }
+        formData.promptKind = formData.promptKind || existingModifyLoginData.promptKind;
       }
     }
     if (message.submitted) {
@@ -852,6 +859,7 @@ export class OverlayNotificationsBackground implements OverlayNotificationsBackg
       newPassword: next.newPassword || previous.newPassword,
       committed: next.committed || previous.committed,
       submitted: next.submitted || previous.submitted,
+      promptKind: next.promptKind || previous.promptKind,
     };
   }
 

@@ -119,7 +119,7 @@ describe("decideLoginPrompt", () => {
     ).toEqual({ action: "none" });
   });
 
-  it("lists every login whose password differs when a change form has no username", () => {
+  it("does not update every login when a change form has no username", () => {
     expect(
       decideLoginPrompt({
         ciphers: [ada, bob],
@@ -127,10 +127,10 @@ describe("decideLoginPrompt", () => {
         password: "unrelated-old",
         newPassword: "new-pass",
       }),
-    ).toEqual({ action: "update", cipherIds: ["ada", "bob"], password: "new-pass" });
+    ).toEqual({ action: "none" });
   });
 
-  it("limits a no-username change to logins that still have the old password", () => {
+  it("does not update the login that still has the old password when the form has no username", () => {
     expect(
       decideLoginPrompt({
         ciphers: [ada, bob],
@@ -138,7 +138,7 @@ describe("decideLoginPrompt", () => {
         password: "old-pass",
         newPassword: "new-pass",
       }),
-    ).toEqual({ action: "update", cipherIds: ["ada"], password: "new-pass" });
+    ).toEqual({ action: "none" });
   });
 
   it("does not prompt a password-only login that is already stored", () => {
@@ -243,7 +243,7 @@ describe("resolveCapturedPasswords", () => {
     ).toEqual({ password: "login-pass", newPassword: "" });
   });
 
-  it("reads a change-password page and lists every candidate when the old password matches more than one login", () => {
+  it("reads a three-box change page and does not update when the form has no username", () => {
     const holder = document.createElement("form");
     holder.innerHTML = `
       <input type="password" name="old" autocomplete="current-password" placeholder="旧密码">
@@ -265,14 +265,15 @@ describe("resolveCapturedPasswords", () => {
         password: captured.password,
         newPassword: captured.newPassword,
       }),
-    ).toEqual({ action: "update", cipherIds: ["ada"], password: "new-pass" });
+    ).toEqual({ action: "none" });
     expect(
       decideLoginPrompt({
         ciphers: [login("ada", "ada", "kept"), login("bob", "bob", "other")],
         password: captured.password,
         newPassword: captured.newPassword,
+        changeForm: true,
       }),
-    ).toEqual({ action: "update", cipherIds: ["ada", "bob"], password: "new-pass" });
+    ).toEqual({ action: "none" });
   });
 
   it("still has the login after the form is removed, and a button outside the form commits it", () => {

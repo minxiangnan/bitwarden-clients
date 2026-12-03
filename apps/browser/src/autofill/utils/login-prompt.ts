@@ -100,16 +100,16 @@ export function passwordToStore(
  *
  * With a username, only logins for that username are candidates. A different
  * account on the same site is a new save, even when the passwords coincide.
- * Without a username, only an explicit change-password form (current and new,
- * and they differ) can update. A password by itself is not a save and not an
- * update: that is how a server, instance, or root password was offered as a
- * change to the account the user had already signed in with.
+ * A password with no username is never a save and never an update. A change
+ * form updates only the saved login for that username, and never creates one.
  */
 export function decideLoginPrompt(input: {
   ciphers: LoginPromptCipher[];
   username?: string | null;
   password?: string | null;
   newPassword?: string | null;
+  /** True only for the three-box change form. A miss does not become a save. */
+  changeForm?: boolean;
 }): LoginPromptDecision {
   const next = passwordToStore(input.password, input.newPassword);
   if (next == null) {
@@ -118,44 +118,23 @@ export function decideLoginPrompt(input: {
 
   const logins = input.ciphers.filter(participates);
   const entered = trimUsername(input.username);
-  if (entered) {
-    const sameUser = logins.filter((cipher) => usernamesMatch(cipher.login?.username, entered));
-    if (sameUser.length === 0) {
-      return { action: "save", username: entered, password: next };
-    }
-    if (sameUser.some((cipher) => storedPassword(cipher) === next)) {
-      return { action: "none" };
-    }
-    return {
-      action: "update",
-      cipherIds: sameUser.map((cipher) => cipher.id).filter((id): id is string => !!id),
-      password: next,
-    };
-  }
-
-  const current = trimSecret(input.password);
-  const updated = trimSecret(input.newPassword);
-  // Both boxes are required. A lone new-password field is not a change form.
-  const distinctNewPassword = current.length > 0 && updated.length > 0 && updated !== current;
-  // No username and no current+new pair. A lone password, including one that
-  // matches nothing stored, is not a login and not a change-password form.
-  if (!distinctNewPassword || logins.length === 0) {
+  if (!entered) {
     return { action: "none" };
   }
 
-  let candidates = logins.filter((cipher) => storedPassword(cipher) !== next);
-  if (current.length > 0) {
-    const oldMatches = candidates.filter((cipher) => storedPassword(cipher) === current);
-    if (oldMatches.length > 0) {
-      candidates = oldMatches;
+  const sameUser = logins.filter((cipher) => usernamesMatch(cipher.login?.username, entered));
+  if (sameUser.length === 0) {
+    if (input.changeForm) {
+      return { action: "none" };
     }
+    return { action: "save", username: entered, password: next };
   }
-  if (candidates.length === 0) {
+  if (sameUser.some((cipher) => storedPassword(cipher) === next)) {
     return { action: "none" };
   }
   return {
     action: "update",
-    cipherIds: candidates.map((cipher) => cipher.id).filter((id): id is string => !!id),
+    cipherIds: sameUser.map((cipher) => cipher.id).filter((id): id is string => !!id),
     password: next,
   };
 }
@@ -451,10 +430,14 @@ export function readCapturedLogin(root: ParentNode): CapturedLogin {
 }
 
 const LOGIN_CONTROL =
-  /登录|登陆|登入|sign[\s-]*in|log[\s-]*in|submit|change[\s-]*password|修改密码|更新密码|重置密码|下一步|继续/i;
+  /登录|登陆|登入|sign[\s-]*in|log[\s-]*in|submit|continue|next|change[\s-]*password|修改密码|更新密码|重置密码|下一步|继续/i;
 
 const LOGIN_PAGE = /登录|登陆|登入|sign[\s-]*in|log[\s-]*in/i;
 const SETTINGS_PAGE = /设置|偏好|settings|preferences/i;
+const REGISTER_PAGE = /注册|登記|sign[\s-]*up|register|signup|create[\s-]*account/i;
+const POST_LOGIN_PAGE = /控制台|仪表盘|概览|工作台|dashboard|console|workspace|overview/i;
+const CONFIRM_PASSWORD_HINT =
+  /确认密码|确认新密码|重复密码|再次输入|confirm[-_\s]*password|retype|repeat[-_\s]*password|pwdcheck/i;
 
 /** How long after a real submit a navigation or a vanished form still counts as success. */
 export const LOGIN_SUCCESS_WINDOW_MS = 2500;
@@ -470,8 +453,12 @@ export type LoginSurface = {
   hasPasswordField: boolean;
   hasCurrentPassword: boolean;
   hasNewPassword: boolean;
+  hasConfirmPassword: boolean;
+  passwordCount: number;
   blocked: boolean;
   inDialog: boolean;
+  /** False inside an iframe. A change-password prompt requires the top page. */
+  topLevel: boolean;
 };
 
 export function isSettingsPage(url: string, title: string): boolean {
@@ -479,27 +466,65 @@ export function isSettingsPage(url: string, title: string): boolean {
   return SETTINGS_PAGE.test(text) && !LOGIN_PAGE.test(text);
 }
 
-/** A login page, or a form that has an account box and a password box. */
+/**
+ * A login is one password field on a login page, or one password field next
+ * to a username, and not a dialog, a settings page, or a page the user is
+ * already using. Registration and password-change forms are not logins.
+ */
 export function isLoginSurface(surface: LoginSurface): boolean {
-  if (surface.blocked || isSettingsPage(surface.url, surface.title)) {
+  if (
+    surface.blocked ||
+    surface.inDialog ||
+    surface.passwordCount !== 1 ||
+    !surface.hasPasswordField ||
+    isSettingsPage(surface.url, surface.title) ||
+    isRegistrationSurface(surface) ||
+    isAmbiguousPasswordChange(surface)
+  ) {
     return false;
   }
-  const loginPage = LOGIN_PAGE.test(`${surface.url} ${surface.title}`);
-  if (surface.inDialog && !loginPage) {
+  const pageText = `${surface.url} ${surface.title}`;
+  if (POST_LOGIN_PAGE.test(pageText) && !LOGIN_PAGE.test(pageText)) {
     return false;
   }
-  if (surface.hasUsernameField && surface.hasPasswordField) {
+  if (surface.hasUsernameField) {
     return true;
   }
+  return LOGIN_PAGE.test(`${pageText} ${surface.buttonText}`);
+}
+
+/**
+ * Current password, new password, and confirm password, with a username, on
+ * the top-level page. Two boxes, a dialog, or an iframe is not explicit.
+ */
+export function isChangePasswordSurface(surface: LoginSurface): boolean {
   return (
-    LOGIN_PAGE.test(`${surface.url} ${surface.title} ${surface.buttonText}`) &&
-    surface.hasPasswordField
+    surface.topLevel &&
+    !surface.blocked &&
+    !surface.inDialog &&
+    surface.hasUsernameField &&
+    surface.passwordCount === 3 &&
+    surface.hasCurrentPassword &&
+    surface.hasNewPassword &&
+    surface.hasConfirmPassword
   );
 }
 
-/** Current password and new password together. A confirm box alone is not one. */
-export function isChangePasswordSurface(surface: LoginSurface): boolean {
-  return !surface.blocked && surface.hasCurrentPassword && surface.hasNewPassword;
+function isRegistrationSurface(surface: LoginSurface): boolean {
+  const text = `${surface.url} ${surface.title} ${surface.buttonText}`;
+  if (REGISTER_PAGE.test(text) && !LOGIN_PAGE.test(text)) {
+    return true;
+  }
+  return surface.passwordCount >= 2 && !surface.hasCurrentPassword;
+}
+
+function isAmbiguousPasswordChange(surface: LoginSurface): boolean {
+  if (isChangePasswordSurface(surface)) {
+    return false;
+  }
+  return (
+    surface.passwordCount >= 2 && (surface.hasCurrentPassword || surface.hasNewPassword)
+  );
 }
 
 export function captureCanPrompt(
@@ -508,15 +533,18 @@ export function captureCanPrompt(
 ): "login" | "change" | null {
   const current = trimSecret(capture.password);
   const next = trimSecret(capture.newPassword);
-  if (
-    isChangePasswordSurface(surface) &&
-    current.length > 0 &&
-    next.length > 0 &&
-    current !== next
-  ) {
-    return "change";
+  if (isChangePasswordSurface(surface)) {
+    if (current.length > 0 && next.length > 0 && current !== next) {
+      return "change";
+    }
+    return null;
   }
-  if (!isLoginSurface(surface) || (current.length === 0 && next.length === 0)) {
+  if (
+    isRegistrationSurface(surface) ||
+    isAmbiguousPasswordChange(surface) ||
+    !isLoginSurface(surface) ||
+    (current.length === 0 && next.length === 0)
+  ) {
     return null;
   }
   return "login";
@@ -557,22 +585,18 @@ export function eventCommitsLogin(event: Event): boolean {
   if (!control) {
     return false;
   }
-  if (control.getAttribute("type") === "submit") {
+  const label = `${control.textContent ?? ""} ${(control as HTMLInputElement).value ?? ""} ${
+    control.getAttribute("aria-label") ?? ""
+  }`
+    .replace(/\s+/g, " ")
+    .trim();
+  // An icon-only submit is the form's own button. A labeled button commits
+  // only when the label is a login or a password change. Save, confirm, and
+  // a generic button inside a password form do not.
+  if (control.getAttribute("type") === "submit" && label.length === 0) {
     return true;
   }
-  const label = (control.textContent ?? "").replace(/\s+/g, " ");
-  // The login button can sit outside the form, and the form may already be gone.
-  if (LOGIN_CONTROL.test(label)) {
-    return true;
-  }
-  const form = control.closest("form");
-  if (form) {
-    const captured = readCapturedLogin(form);
-    if (!captured.blocked && (captured.password || captured.newPassword)) {
-      return true;
-    }
-  }
-  return false;
+  return LOGIN_CONTROL.test(label);
 }
 
 function looksLikeUsernameField(field: HTMLInputElement): boolean {
@@ -604,7 +628,7 @@ function passwordFieldRole(field: HTMLInputElement): "new" | "current" | "unknow
 /** What kind of secret the page is showing, before any decision to prompt. */
 export function readLoginSurface(
   root: ParentNode,
-  page: { url?: string | null; title?: string | null } = {},
+  page: { url?: string | null; title?: string | null; topLevel?: boolean } = {},
 ): LoginSurface {
   const captured = readCapturedLogin(root);
   const inputs = Array.from(root.querySelectorAll<HTMLInputElement>("input"));
@@ -613,6 +637,7 @@ export function readLoginSurface(
     (field) => !isNonAccountSecretHint(fieldHint(field)) && !isIgnorableOffPassword(field, false),
   );
   const roles = accountPasswords.map(passwordFieldRole);
+  const passwordFlags = passwordChangeFlags(accountPasswords, roles);
   const inDialog =
     passwords.length > 0 &&
     passwords.every(
@@ -631,11 +656,42 @@ export function readLoginSurface(
     buttonText,
     hasUsernameField: inputs.some(looksLikeUsernameField),
     hasPasswordField: !captured.blocked && accountPasswords.length > 0,
-    hasCurrentPassword: roles.includes("current"),
-    hasNewPassword: roles.includes("new"),
+    hasCurrentPassword: passwordFlags.hasCurrentPassword,
+    hasNewPassword: passwordFlags.hasNewPassword,
+    hasConfirmPassword: passwordFlags.hasConfirmPassword,
+    passwordCount: accountPasswords.length,
     blocked: captured.blocked === true,
     inDialog,
+    topLevel: page.topLevel !== false,
   };
+}
+
+function passwordChangeFlags(
+  fields: HTMLInputElement[],
+  roles: Array<"new" | "current" | "unknown">,
+): { hasCurrentPassword: boolean; hasNewPassword: boolean; hasConfirmPassword: boolean } {
+  const newCount = roles.filter((role) => role === "new").length;
+  let hasCurrentPassword = roles.includes("current");
+  let hasNewPassword = newCount > 0;
+  let hasConfirmPassword =
+    fields.some((field) => CONFIRM_PASSWORD_HINT.test(fieldHint(field))) ||
+    (hasCurrentPassword && newCount >= 2);
+
+  const values = fields.map((field) => fieldValue(field)).filter((value) => value.length > 0);
+  if (fields.length === 3 && values.length === 3) {
+    const counts = new Map<string, number>();
+    for (const value of values) {
+      counts.set(value, (counts.get(value) ?? 0) + 1);
+    }
+    const tallies = [...counts.values()];
+    if (counts.size === 2 && tallies.includes(1) && tallies.includes(2)) {
+      hasCurrentPassword = true;
+      hasNewPassword = true;
+      hasConfirmPassword = true;
+    }
+  }
+
+  return { hasCurrentPassword, hasNewPassword, hasConfirmPassword };
 }
 
 /** The login form is gone. A blocked secret that replaced it is not success. */
