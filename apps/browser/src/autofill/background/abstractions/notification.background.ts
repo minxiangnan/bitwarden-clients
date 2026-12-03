@@ -27,6 +27,7 @@ export type AddLoginNotificationData = {
   username: string;
   password: string;
   uri: string;
+  promptKind?: "login" | "change";
 };
 
 export type ChangePasswordNotificationData = {
@@ -132,6 +133,7 @@ export type AddLoginMessageData = {
   username: string;
   password: string;
   url: string;
+  promptKind?: "login" | "change";
 };
 
 export type UnlockVaultMessageData = {

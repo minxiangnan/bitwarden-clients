@@ -175,9 +175,10 @@ describe("login prompt gate", () => {
     expect(loginFormGone(document)).toBe(false);
   });
 
-  it("prompts for a change-password form and not for a confirm box", () => {
+  it("does not prompt for a two-box change form or a confirm box", () => {
     const change = page(
       `<form>
+        <input name="login" placeholder="Username" value="ada">
         <label>当前密码<input type="password" autocomplete="current-password" value="old-pass"></label>
         <label>新密码<input type="password" autocomplete="new-password" value="new-pass"></label>
         <button type="submit">修改密码</button>
@@ -185,12 +186,14 @@ describe("login prompt gate", () => {
       "https://github.com/settings/security",
       "Password",
     );
-    expect(captureCanPrompt(change.surface(), change.capture())).toBe("change");
+    expect(captureCanPrompt(change.surface(), change.capture())).toBeNull();
     expect(
       decideLoginPrompt({
         ciphers: [{ id: "ada", login: { username: "ada", password: "old-pass" } }],
+        username: "ada",
         password: "old-pass",
         newPassword: "new-pass",
+        changeForm: true,
       }),
     ).toEqual({ action: "update", cipherIds: ["ada"], password: "new-pass" });
     change.holder.remove();
@@ -222,5 +225,265 @@ describe("login prompt gate", () => {
         password: "secret",
       }),
     ).toEqual({ action: "none" });
+  });
+
+  describe("only a real login prompts", () => {
+    const saved = [{ id: "ada", login: { username: "ada", password: "old-secret" } }];
+
+    function surfaceAt(
+      html: string,
+      url: string,
+      title = "",
+      topLevel = true,
+    ) {
+      const open = page(html, url, title);
+      return {
+        ...open,
+        surface: () => readLoginSurface(open.holder, { url, title, topLevel }),
+      };
+    }
+
+    it("prompts for a login form inside a frame", () => {
+      const login = surfaceAt(
+        `<form>
+          <input name="username" placeholder="用户名" value="ada">
+          <input type="password" autocomplete="new-password" value="secret">
+          <button type="submit">登录</button>
+        </form>`,
+        "https://example.com/login",
+        "登录",
+        false,
+      );
+      expect(captureCanPrompt(login.surface(), login.capture())).toBe("login");
+    });
+
+    it("prompts after a login page is submitted and the form is gone", () => {
+      const login = surfaceAt(
+        `<form>
+          <input name="username" placeholder="用户名" value="ada">
+          <input type="password" name="password" value="secret">
+          <button type="submit">登录</button>
+        </form>`,
+        "https://example.com/login",
+        "登录",
+      );
+      expect(captureCanPrompt(login.surface(), login.capture())).toBe("login");
+      expect(click(login.holder.querySelector("button"))).toBe(true);
+      expect(enter(login.holder.querySelector("input[type='password']"))).toBe(true);
+      login.holder.querySelector("form")?.remove();
+      expect(loginFormGone(document)).toBe(true);
+      expect(decideLoginPrompt({ ciphers: [], username: "ada", password: "secret" })).toEqual({
+        action: "save",
+        username: "ada",
+        password: "secret",
+      });
+    });
+
+    it("does not prompt on a page the user is already using", () => {
+      const consolePage = surfaceAt(
+        `<form>
+          <input name="username" placeholder="用户名" value="ada">
+          <input type="password" name="password" placeholder="密码" value="secret">
+          <button type="button">保存</button>
+        </form>`,
+        "https://console.example.com/app",
+        "控制台",
+      );
+      expect(captureCanPrompt(consolePage.surface(), consolePage.capture())).toBeNull();
+    });
+
+    it("does not prompt for a password inside a dialog", () => {
+      const dialog = surfaceAt(
+        `<div role="dialog" aria-modal="true">
+          <input name="username" placeholder="用户名" value="ada">
+          <input type="password" value="secret">
+          <button type="button">登录</button>
+        </div>`,
+        "https://example.com/login",
+        "登录",
+      );
+      expect(captureCanPrompt(dialog.surface(), dialog.capture())).toBeNull();
+      expect(click(dialog.holder.querySelector("button"))).toBe(true);
+    });
+
+    it("does not prompt on a settings page", () => {
+      const settings = surfaceAt(
+        `<form>
+          <input type="search" placeholder="搜索">
+          <input type="password" name="token" value="secret">
+          <button type="submit">保存</button>
+        </form>`,
+        "https://example.com/settings",
+        "设置",
+      );
+      expect(captureCanPrompt(settings.surface(), settings.capture())).toBeNull();
+      expect(click(settings.holder.querySelector("button"))).toBe(false);
+    });
+
+    it("does not treat a route change as a login submit", () => {
+      const pop = new Event("popstate");
+      const hide = new Event("pagehide");
+      expect(eventCommitsLogin(pop)).toBe(false);
+      expect(eventCommitsLogin(hide)).toBe(false);
+    });
+
+    it("does not treat a button that is not a login submit as a submit", () => {
+      const actions = surfaceAt(
+        `<form>
+          <input name="username" placeholder="用户名" value="ada">
+          <input type="password" value="secret">
+          <button type="button">保存</button>
+          <button type="button">确定</button>
+          <button type="button">创建实例</button>
+          <button type="button">编辑资料</button>
+        </form>`,
+        "https://example.com/login",
+      );
+      for (const button of actions.holder.querySelectorAll("button")) {
+        expect(click(button)).toBe(false);
+      }
+    });
+
+    it("does not prompt for a registration form", () => {
+      const register = surfaceAt(
+        `<form>
+          <input name="username" placeholder="用户名" value="ada">
+          <input type="password" placeholder="密码" value="secret">
+          <input type="password" placeholder="确认密码" value="secret">
+          <button type="submit">注册</button>
+        </form>`,
+        "https://example.com/register",
+        "注册",
+      );
+      expect(captureCanPrompt(register.surface(), register.capture())).toBeNull();
+      const oneBox = surfaceAt(
+        `<form>
+          <input name="username" placeholder="用户名" value="ada">
+          <input type="password" autocomplete="new-password" value="secret">
+          <button type="submit">注册</button>
+        </form>`,
+        "https://example.com/signup",
+        "Create account",
+      );
+      expect(captureCanPrompt(oneBox.surface(), oneBox.capture())).toBeNull();
+    });
+
+    it("does not prompt for a change form that has only the current and new passwords", () => {
+      const change = surfaceAt(
+        `<form>
+          <input name="username" placeholder="用户名" value="ada">
+          <input type="password" autocomplete="current-password" value="old-secret">
+          <input type="password" autocomplete="new-password" value="new-secret">
+          <button type="submit">修改密码</button>
+        </form>`,
+        "https://github.com/settings/security",
+        "修改密码",
+      );
+      expect(captureCanPrompt(change.surface(), change.capture())).toBeNull();
+    });
+
+    it("does not save a three-box change whose username matches no saved login", () => {
+      const change = surfaceAt(
+        `<form>
+          <input name="username" placeholder="用户名" value="nobody">
+          <input type="password" autocomplete="current-password" value="old-secret">
+          <input type="password" autocomplete="new-password" value="new-secret">
+          <input type="password" placeholder="确认密码" value="new-secret">
+          <button type="submit">修改密码</button>
+        </form>`,
+        "https://github.com/settings/security",
+      );
+      expect(captureCanPrompt(change.surface(), change.capture())).toBe("change");
+      expect(
+        decideLoginPrompt({
+          ciphers: saved,
+          username: "nobody",
+          password: "old-secret",
+          newPassword: "new-secret",
+          changeForm: true,
+        }),
+      ).toEqual({ action: "none" });
+    });
+
+    it("does not prompt for a three-box change inside a dialog", () => {
+      const change = surfaceAt(
+        `<div role="dialog" aria-modal="true">
+          <input name="username" placeholder="用户名" value="ada">
+          <input type="password" autocomplete="current-password" value="old-secret">
+          <input type="password" autocomplete="new-password" value="new-secret">
+          <input type="password" placeholder="确认密码" value="new-secret">
+          <button type="submit">修改密码</button>
+        </div>`,
+        "https://example.com/account",
+      );
+      expect(captureCanPrompt(change.surface(), change.capture())).toBeNull();
+    });
+
+    it("does not prompt for a three-box change submitted from a frame", () => {
+      const change = surfaceAt(
+        `<form>
+          <input name="username" placeholder="用户名" value="ada">
+          <input type="password" autocomplete="current-password" value="old-secret">
+          <input type="password" autocomplete="new-password" value="new-secret">
+          <input type="password" placeholder="确认密码" value="new-secret">
+          <button type="submit">修改密码</button>
+        </form>`,
+        "https://example.com/account",
+        "",
+        false,
+      );
+      expect(captureCanPrompt(change.surface(), change.capture())).toBeNull();
+    });
+
+    it("updates the matching login after a top-level three-box change", () => {
+      const change = surfaceAt(
+        `<form>
+          <input name="username" placeholder="用户名" value="ada">
+          <input type="password" autocomplete="current-password" value="old-secret">
+          <input type="password" autocomplete="new-password" value="new-secret">
+          <input type="password" placeholder="确认密码" value="new-secret">
+          <button type="submit">修改密码</button>
+        </form>`,
+        "https://github.com/settings/security",
+        "Password",
+      );
+      expect(captureCanPrompt(change.surface(), change.capture())).toBe("change");
+      expect(click(change.holder.querySelector("button"))).toBe(true);
+      expect(
+        decideLoginPrompt({
+          ciphers: saved,
+          username: "ada",
+          password: "old-secret",
+          newPassword: "new-secret",
+          changeForm: true,
+        }),
+      ).toEqual({ action: "update", cipherIds: ["ada"], password: "new-secret" });
+    });
+
+    it("does not prompt when a login submit leaves the form on the page", () => {
+      const failed = surfaceAt(
+        `<form>
+          <input name="username" placeholder="用户名" value="ada">
+          <input type="password" value="wrong">
+          <button type="submit">登录</button>
+        </form>`,
+        "https://example.com/login",
+      );
+      expect(captureCanPrompt(failed.surface(), failed.capture())).toBe("login");
+      expect(click(failed.holder.querySelector("button"))).toBe(true);
+      expect(loginFormGone(document)).toBe(false);
+    });
+
+    it("does not prompt for a password that has no username and no login text", () => {
+      const lone = surfaceAt(
+        `<form><input type="password" name="secret" value="secret"></form>`,
+        "https://example.com/app",
+        "Overview",
+      );
+      expect(captureCanPrompt(lone.surface(), lone.capture())).toBeNull();
+      expect(
+        decideLoginPrompt({ ciphers: saved, password: "secret" }),
+      ).toEqual({ action: "none" });
+    });
   });
 });

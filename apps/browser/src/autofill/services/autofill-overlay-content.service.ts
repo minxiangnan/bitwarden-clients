@@ -752,10 +752,7 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
    */
   private handleFormFieldSubmitEvent = () => {
     const data = this.getFormFieldData();
-    const surface = readLoginSurface(globalThis.document, {
-      url: globalThis.document.URL,
-      title: globalThis.document.title,
-    });
+    const surface = readLoginSurface(globalThis.document, this.loginPageContext());
     if (captureCanPrompt(surface, data)) {
       this.armLoginAttempt();
       return;
@@ -1943,16 +1940,25 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     this.setOverlayRepositionEventListeners();
   };
 
-  private armLoginAttempt = () => {
-    const surface = readLoginSurface(globalThis.document, {
+  private loginPageContext() {
+    return {
       url: globalThis.document.URL,
       title: globalThis.document.title,
-    });
+      topLevel: globalThis.window.self === globalThis.window.top,
+    };
+  }
+
+  private armLoginAttempt = () => {
+    const surface = readLoginSurface(globalThis.document, this.loginPageContext());
     const data = this.getFormFieldData();
-    if (!captureCanPrompt(surface, data)) {
+    const promptKind = captureCanPrompt(surface, data);
+    if (!promptKind) {
       return;
     }
-    this.pendingLogin = { at: Date.now(), data: { ...data, uri: globalThis.document.URL } };
+    this.pendingLogin = {
+      at: Date.now(),
+      data: { ...data, uri: globalThis.document.URL, promptKind },
+    };
     void this.sendExtensionMessage("formFieldSubmitted", {
       ...this.pendingLogin.data,
       submitted: true,

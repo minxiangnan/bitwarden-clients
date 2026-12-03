@@ -654,6 +654,7 @@ export default class NotificationBackground {
         username: loginInfo.username,
         password: loginInfo.password,
         uri: loginInfo.url,
+        ...(loginInfo.promptKind ? { promptKind: loginInfo.promptKind } : {}),
       },
       domain: loginDomain,
       tab: tab,
@@ -752,14 +753,9 @@ export default class NotificationBackground {
      */
     if (authStatus === AuthenticationStatus.Locked) {
       // Queue the password we would write and decide save versus update after
-      // unlock. A password with no username is not a login, unless the form
-      // has both the current password and a different new password.
+      // unlock. A password with no username is never a login and never a change.
       const lockedPassword = passwordToStore(currentPasswordFieldValue, newPasswordFieldValue);
-      const explicitChange =
-        passwordToStore(currentPasswordFieldValue, newPasswordFieldValue) != null &&
-        (currentPasswordFieldValue ?? "").trim().length > 0 &&
-        (newPasswordFieldValue ?? "").trim().length > 0;
-      if (!lockedPassword || (!(usernameFieldValue ?? "").trim() && !explicitChange)) {
+      if (!lockedPassword || !(usernameFieldValue ?? "").trim()) {
         return false;
       }
       await this.pushAddLoginToQueue(
@@ -768,6 +764,7 @@ export default class NotificationBackground {
           username: usernameFieldValue,
           url: data.uri,
           password: lockedPassword,
+          ...(data.promptKind ? { promptKind: data.promptKind } : {}),
         },
         tab,
         true,
@@ -782,6 +779,7 @@ export default class NotificationBackground {
       username: usernameFieldValue,
       password: currentPasswordFieldValue,
       newPassword: newPasswordFieldValue,
+      changeForm: data.promptKind === "change",
     });
     if (decision.action === "none") {
       return false;
@@ -1120,6 +1118,7 @@ export default class NotificationBackground {
             password: queueMessage.data.password || "",
             newPassword: "",
             uri: queueMessage.data.uri,
+            promptKind: queueMessage.data.promptKind,
           },
           tab,
         );

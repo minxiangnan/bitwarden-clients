@@ -53,6 +53,11 @@ export type ModifyLoginCipherFormData = {
   submitted?: boolean;
   /** When `submitted` became true. A late navigation must not reopen it. */
   submittedAt?: number;
+  /**
+   * `change` is the three-box form. A username that matches nothing must not
+   * become a new login.
+   */
+  promptKind?: "login" | "change";
 };
 
 export type ModifyLoginCipherFormDataForTab = Map<chrome.tabs.Tab["id"], ModifyLoginCipherFormData>;
