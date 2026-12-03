@@ -153,6 +153,25 @@ describe("LoginUriView", () => {
         expect(actual).toBe(true);
       });
 
+      it("compares an IP or localhost by host and port", () => {
+        const ip = uriFactory(UriMatchStrategy.Domain, "http://192.168.11.11:8081/login");
+        const local = uriFactory(UriMatchStrategy.Domain, "http://localhost:8081/");
+        const v6 = uriFactory(UriMatchStrategy.Domain, "http://[2001:db8::1]:8081/");
+        const none = exampleUris.noEquivalentDomains();
+
+        expect(ip.matchesUri("http://192.168.11.11:8081/other", none)).toBe(true);
+        expect(ip.matchesUri("http://192.168.11.11:8082/login", none)).toBe(false);
+        expect(local.matchesUri("http://localhost:8082/", none)).toBe(false);
+        expect(v6.matchesUri("http://[2001:db8::1]:8082/", none)).toBe(false);
+      });
+
+      it("still matches a subdomain of a normal domain", () => {
+        const uri = uriFactory(UriMatchStrategy.Domain, "https://login.example.com/path");
+
+        expect(uri.matchesUri("https://app.example.com/home", new Set())).toBe(true);
+        expect(uri.matchesUri("https://login.example.com:8443/", new Set())).toBe(true);
+      });
+
       it("does not match a different domain", () => {
         const uri = uriFactory(UriMatchStrategy.Domain, exampleUris.standard);
         const actual = uri.matchesUri(
@@ -274,9 +293,9 @@ describe("LoginUriView", () => {
         expect(
           uri.matchesUri("https://www.example-a.test/account", new Set(), UriMatchStrategy.Host),
         ).toBe(true);
-        expect(
-          uri.matchesUri("https://sub.example-a.test", new Set(), UriMatchStrategy.Host),
-        ).toBe(false);
+        expect(uri.matchesUri("https://sub.example-a.test", new Set(), UriMatchStrategy.Host)).toBe(
+          false,
+        );
         expect(uri.matchesUri("https://example-a.test", new Set(), UriMatchStrategy.Host)).toBe(
           false,
         );
@@ -294,6 +313,46 @@ describe("LoginUriView", () => {
         const uri = uriFactory(UriMatchStrategy.Host, Utils.getHost(exampleUris.differentDomain));
         const actual = uri.matchesUri(exampleUris.standard, exampleUris.noEquivalentDomains());
         expect(actual).toBe(false);
+      });
+
+      it("treats an IP plus its port as the host", () => {
+        const uri = uriFactory(UriMatchStrategy.Host, "http://192.168.11.11:8081/login");
+        const none = exampleUris.noEquivalentDomains();
+
+        expect(uri.matchesUri("http://192.168.11.11:8081/other", none)).toBe(true);
+        expect(uri.matchesUri("http://192.168.11.11:8082/login", none)).toBe(false);
+        expect(uri.matchesUri("http://192.168.11.11/login", none)).toBe(false);
+      });
+
+      it("uses the protocol default when the port is omitted", () => {
+        const http = uriFactory(UriMatchStrategy.Host, "http://192.168.11.11/login");
+        const https = uriFactory(UriMatchStrategy.Host, "https://192.168.11.11/login");
+        const none = exampleUris.noEquivalentDomains();
+
+        expect(http.matchesUri("http://192.168.11.11:80/login", none)).toBe(true);
+        expect(http.matchesUri("https://192.168.11.11/login", none)).toBe(false);
+        expect(https.matchesUri("https://192.168.11.11:443/", none)).toBe(true);
+        expect(https.matchesUri("https://192.168.11.11:8443/", none)).toBe(false);
+      });
+
+      it("treats localhost and IPv6 ports as different hosts", () => {
+        const local = uriFactory(UriMatchStrategy.Host, "http://localhost:8081/login");
+        const v6 = uriFactory(UriMatchStrategy.Host, "http://[2001:db8::1]:8081/login");
+        const none = exampleUris.noEquivalentDomains();
+
+        expect(local.matchesUri("http://localhost:8081/", none)).toBe(true);
+        expect(local.matchesUri("http://localhost:8082/", none)).toBe(false);
+        expect(local.matchesUri("http://127.0.0.1:8081/", none)).toBe(false);
+        expect(v6.matchesUri("http://[2001:db8::1]:8081/other", none)).toBe(true);
+        expect(v6.matchesUri("http://[2001:db8::1]:8082/login", none)).toBe(false);
+        expect(v6.matchesUri("http://[::1]:8081/", none)).toBe(false);
+      });
+
+      it("still does not match another subdomain", () => {
+        const uri = uriFactory(UriMatchStrategy.Host, "https://login.example.com/path");
+
+        expect(uri.matchesUri("https://app.example.com/path", new Set())).toBe(false);
+        expect(uri.matchesUri("https://login.example.com/other", new Set())).toBe(true);
       });
     });
 

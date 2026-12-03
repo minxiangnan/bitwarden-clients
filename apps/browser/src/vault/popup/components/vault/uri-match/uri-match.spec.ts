@@ -72,6 +72,29 @@ describe("item match before the global default", () => {
     expect(listMatches(saved, undefined, otherHost, UriMatchStrategy.Host)).toBe(false);
   });
 
+  it("does not match another port when the item follows the host default", () => {
+    const saved = "http://192.168.11.11:8081/login";
+    const same = "http://192.168.11.11:8081/home";
+    const other = "http://192.168.11.11:8082/login";
+
+    expect(matches(saved, undefined, same, UriMatchStrategy.Host)).toBe(true);
+    expect(matches(saved, undefined, other, UriMatchStrategy.Host)).toBe(false);
+    expect(listMatches(saved, undefined, other, UriMatchStrategy.Host)).toBe(false);
+  });
+
+  it("lets an exact item win over the host default on the same port", () => {
+    const saved = "http://192.168.11.11:8081/login";
+
+    expect(
+      matches(
+        saved,
+        UriMatchStrategy.Exact,
+        "http://192.168.11.11:8081/other",
+        UriMatchStrategy.Host,
+      ),
+    ).toBe(false);
+  });
+
   it("lets a domain item match another host while the global default stays host", () => {
     expect(matches(saved, UriMatchStrategy.Domain, otherHost, UriMatchStrategy.Host)).toBe(true);
     expect(listMatches(saved, UriMatchStrategy.Domain, otherHost, UriMatchStrategy.Host)).toBe(

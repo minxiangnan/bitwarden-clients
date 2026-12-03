@@ -170,10 +170,8 @@ export class LoginUriView implements View {
     switch (matchType) {
       case UriMatchStrategy.Domain:
         return this.matchesDomain(targetUri, matchDomains);
-      case UriMatchStrategy.Host: {
-        const urlHost = Utils.getHost(targetUri);
-        return urlHost != null && urlHost === Utils.getHost(this.uri);
-      }
+      case UriMatchStrategy.Host:
+        return Utils.sameHostAndPort(this.uri, targetUri);
       case UriMatchStrategy.Exact:
         return targetUri === this.uri;
       case UriMatchStrategy.StartsWith:
@@ -198,7 +196,17 @@ export class LoginUriView implements View {
   }
 
   private matchesDomain(targetUri: string, matchDomains: Set<string>) {
-    if (targetUri == null || this.domain == null) {
+    if (targetUri == null || this.uri == null) {
+      return false;
+    }
+
+    // An IP or localhost has no registrable domain. Compare host and port so
+    // 192.168.11.11:8081 does not match :8082 even when the item uses 基础域名.
+    if (Utils.isAddressHost(this.uri) || Utils.isAddressHost(targetUri)) {
+      return Utils.sameHostAndPort(this.uri, targetUri);
+    }
+
+    if (this.domain == null) {
       return false;
     }
 

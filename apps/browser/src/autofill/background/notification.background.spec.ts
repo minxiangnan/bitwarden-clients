@@ -198,6 +198,26 @@ describe("NotificationBackground", () => {
       });
     });
 
+    it("keeps the port on a saved login URI", () => {
+      const message: AddLoginQueueMessage = {
+        type: "add",
+        data: {
+          username: "port-user",
+          password: "password",
+          uri: "http://192.168.11.11:8081/login",
+        },
+        domain: "",
+        tab: createChromeTabMock(),
+        expires: new Date(),
+        wasVaultLocked: false,
+        launchTimestamp: 0,
+      };
+      const cipherView = notificationBackground["convertAddLoginQueueMessageToCipherView"](message);
+
+      expect(cipherView.login.uris[0].uri).toBe("http://192.168.11.11:8081/login");
+      expect(cipherView.name).toBe("192.168.11.11");
+    });
+
     it("returns a cipher view assigned to an existing folder id", () => {
       const folderId = "folder-id";
       const message: AddLoginQueueMessage = {

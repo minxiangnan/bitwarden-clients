@@ -480,6 +480,63 @@ export class Utils {
     }
   }
 
+  /**
+   * Hostname plus the effective port. An omitted port is 80 for http and 443 for https.
+   * IPv6 addresses keep their brackets so `[2001:db8::1]:8081` stays unambiguous.
+   */
+  static hostAndPort(uriString: string): string {
+    const url = Utils.getUrl(uriString);
+    if (url == null || url.hostname === "") {
+      return null;
+    }
+    const hostname = url.hostname.includes(":") ? `[${url.hostname}]` : url.hostname;
+    const port = url.port !== "" ? url.port : Utils.defaultPort(url.protocol);
+    return port === "" ? hostname : `${hostname}:${port}`;
+  }
+
+  /**
+   * True when both addresses are the same host and the same effective port.
+   * A URI without a scheme keeps the previous host comparison, so a typed
+   * `example.com` still matches both http and https.
+   */
+  static sameHostAndPort(left: string, right: string): boolean {
+    if (left.indexOf("://") < 0 || right.indexOf("://") < 0) {
+      const leftHost = Utils.getHost(left);
+      const rightHost = Utils.getHost(right);
+      return leftHost != null && leftHost === rightHost;
+    }
+    const leftHost = Utils.hostAndPort(left);
+    const rightHost = Utils.hostAndPort(right);
+    return leftHost != null && leftHost === rightHost;
+  }
+
+  /** An IP address (IPv4 or IPv6) or localhost. These have no registrable domain. */
+  static isAddressHost(uriString: string): boolean {
+    const url = Utils.getUrl(uriString);
+    if (url == null || url.hostname === "") {
+      return false;
+    }
+    const hostname = url.hostname.toLowerCase();
+    if (hostname === "localhost" || hostname.includes(":")) {
+      return true;
+    }
+    try {
+      return parse(hostname).isIp === true;
+    } catch {
+      return false;
+    }
+  }
+
+  private static defaultPort(protocol: string): string {
+    if (protocol === "http:") {
+      return "80";
+    }
+    if (protocol === "https:") {
+      return "443";
+    }
+    return "";
+  }
+
   static getDomain(uriString: string | null | undefined): string {
     if (Utils.isNullOrWhitespace(uriString)) {
       return null;
