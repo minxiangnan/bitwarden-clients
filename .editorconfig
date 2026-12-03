@@ -17,3 +17,10 @@ indent_size = 2
 
 [*.{ts}]
 quote_type = single
+
+# Windows PowerShell 5.1 reads a BOM-less file with the ANSI code page.
+[*.ps1]
+charset = utf-8-bom
+end_of_line = crlf
+indent_style = space
+indent_size = 2
