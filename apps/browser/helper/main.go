@@ -24,18 +24,17 @@ func main() {
 	os.Exit(dispatch(os.Args[1:]))
 }
 
-// Chrome and Edge pass the extension origin as the first argument. Firefox
-// passes a moz-extension origin. Those launches must speak native messaging,
-// not the install commands.
+// Chrome and Edge pass the extension origin as the first argument. Current
+// Windows Chrome then adds --parent-window=<hwnd>, and may add more switches
+// after that. Those launches must speak native messaging. Treating the extra
+// argument as an unknown install command makes the process exit before it
+// reads stdin, and Chrome reports a communication error.
 func dispatch(args []string) int {
-	if len(args) == 1 && isCallerOrigin(args[0]) {
-		if !callerAllowed(args[0]) {
-			fmt.Fprintf(os.Stderr, "rejected origin: %s\n", args[0])
-			return 1
-		}
-		return serveStatus()
+	serve, code := classifyArgs(args)
+	if code != 0 {
+		return code
 	}
-	if len(args) > 0 {
+	if !serve {
 		switch args[0] {
 		case "install":
 			return runInstall(args[1:])
@@ -43,19 +42,39 @@ func dispatch(args []string) int {
 			return runUninstall()
 		case "update":
 			return runUpdateCLI(args[1:])
-		default:
-			fmt.Fprintln(os.Stderr, "用法：zh-authenticator-helper install | uninstall | update")
-			return 2
 		}
 	}
 	return serveStatus()
 }
 
+func classifyArgs(args []string) (bool, int) {
+	if len(args) >= 1 && isCallerOrigin(args[0]) {
+		if !callerAllowed(args[0]) {
+			logLine("rejected origin " + args[0])
+			fmt.Fprintf(os.Stderr, "rejected origin: %s\n", args[0])
+			return false, 1
+		}
+		return true, 0
+	}
+	if len(args) == 0 {
+		return true, 0
+	}
+	switch args[0] {
+	case "install", "uninstall", "update":
+		return false, 0
+	default:
+		fmt.Fprintln(os.Stderr, "用法：zh-authenticator-helper install | uninstall | update")
+		return false, 2
+	}
+}
+
 func serveStatus() int {
+	logLine("native start " + strings.Join(os.Args[1:], " "))
 	if err := serve(os.Stdin, os.Stdout); err != nil && !errors.Is(err, io.EOF) {
-		fmt.Fprintln(os.Stderr, err.Error())
+		logLine("native stop " + err.Error())
 		return 1
 	}
+	logLine("native stop eof")
 	return 0
 }
 
@@ -84,9 +103,13 @@ func serve(r io.Reader, w io.Writer) error {
 			continue
 		}
 		command, _ := msg["command"].(string)
+		logLine("command " + command)
 		switch command {
 		case "status":
-			_ = writeFrame(w, statusResult())
+			if err := writeFrame(w, statusResult()); err != nil {
+				logLine("write " + err.Error())
+				return err
+			}
 		case "update":
 			version, _ := msg["version"].(string)
 			browser, _ := msg["browser"].(string)
@@ -94,7 +117,10 @@ func serve(r io.Reader, w io.Writer) error {
 				return writeFrame(w, res)
 			})
 		default:
-			_ = writeFrame(w, result{OK: false, Code: "bad-command"})
+			if err := writeFrame(w, result{OK: false, Code: "bad-command"}); err != nil {
+				logLine("write " + err.Error())
+				return err
+			}
 		}
 	}
 }
@@ -120,9 +146,10 @@ func writeFrame(w io.Writer, value any) error {
 	if len(body) > maxMessage {
 		return errors.New("message too large")
 	}
-	if err := binary.Write(w, binary.LittleEndian, uint32(len(body))); err != nil {
+	var prefix [4]byte
+	binary.LittleEndian.PutUint32(prefix[:], uint32(len(body)))
+	if err := writeRaw(w, prefix[:]); err != nil {
 		return err
 	}
-	_, err = w.Write(body)
-	return err
+	return writeRaw(w, body)
 }

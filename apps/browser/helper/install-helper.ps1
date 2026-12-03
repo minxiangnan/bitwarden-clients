@@ -66,7 +66,7 @@ function Invoke-HelperHandshake([string]$exe) {
   $writer.Flush()
   $psi = New-Object System.Diagnostics.ProcessStartInfo
   $psi.FileName = $exe
-  $psi.Arguments = "chrome-extension://pchdkkpmcahbbojjppmjjcfnnpdlajak/"
+  $psi.Arguments = "chrome-extension://pchdkkpmcahbbojjppmjjcfnnpdlajak/ --parent-window=0"
   $psi.UseShellExecute = $false
   $psi.RedirectStandardInput = $true
   $psi.RedirectStandardOutput = $true

@@ -103,7 +103,7 @@ func confirmHelper(binary string) error {
 	if _, err := os.Stat(binary); err != nil {
 		return fmt.Errorf("小助手程序不存在：%s", binary)
 	}
-	cmd := exec.Command(binary, "chrome-extension://"+extensionID+"/")
+	cmd := exec.Command(binary, "chrome-extension://"+extensionID+"/", "--parent-window=0")
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return err
