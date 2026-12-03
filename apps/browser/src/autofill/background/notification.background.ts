@@ -73,6 +73,9 @@ import {
   SaveCandidate,
 } from "../services/abstractions/fill-cipher-policy";
 import {
+  accountPromptIsCooling,
+  accountPromptKey,
+  ACCOUNT_PROMPT_COOLDOWN_MS,
   claimLoginPrompt,
   decideLoginPrompt,
   loginPromptKey,
@@ -790,22 +793,31 @@ export default class NotificationBackground {
       if (this.alreadyOfferedLogin(tab, decision.username, decision.password, "save")) {
         return true;
       }
+      if (this.accountPromptCooling(data.uri, decision.username)) {
+        return true;
+      }
       await this.pushAddLoginToQueue(
         loginDomain,
         { username: decision.username, url: data.uri, password: decision.password },
         tab,
       );
       this.rememberOfferedLogin(tab, decision.username, decision.password, "save");
+      this.rememberAccountPrompt(data.uri, decision.username);
       return true;
     }
     if (!changePasswordNotificationIsEnabled) {
       return false;
     }
-    if (this.alreadyOfferedLogin(tab, usernameFieldValue ?? "", decision.password, "update")) {
+    const updateUser = usernameFieldValue ?? "";
+    if (this.alreadyOfferedLogin(tab, updateUser, decision.password, "update")) {
+      return true;
+    }
+    if (this.accountPromptCooling(data.uri, updateUser)) {
       return true;
     }
     await this.pushChangePasswordToQueue(decision.cipherIds, loginDomain, decision.password, tab);
-    this.rememberOfferedLogin(tab, usernameFieldValue ?? "", decision.password, "update");
+    this.rememberOfferedLogin(tab, updateUser, decision.password, "update");
+    this.rememberAccountPrompt(data.uri, updateUser);
     return true;
   }
 
@@ -869,6 +881,8 @@ export default class NotificationBackground {
    * does not make the first capture show again.
    */
   private loginPromptKeys = new Map<number, Set<string>>();
+  /** origin|username -> earliest time another prompt is allowed. */
+  private accountPromptCooldown = new Map<string, number>();
 
   private alreadyOfferedLogin(
     tab: chrome.tabs.Tab,
@@ -894,6 +908,35 @@ export default class NotificationBackground {
     const seen = this.loginPromptKeys.get(tab.id) ?? new Set<string>();
     claimLoginPrompt(seen, loginPromptKey(username, password, kind));
     this.loginPromptKeys.set(tab.id, seen);
+  }
+
+  private accountPromptCooling(uri: string, username: string): boolean {
+    const key = this.accountKey(uri, username);
+    const until = this.accountPromptCooldown.get(key);
+    if (!accountPromptIsCooling(until, Date.now())) {
+      if (until != null) {
+        this.accountPromptCooldown.delete(key);
+      }
+      return false;
+    }
+    return true;
+  }
+
+  private rememberAccountPrompt(uri: string, username: string) {
+    this.accountPromptCooldown.set(
+      this.accountKey(uri, username),
+      Date.now() + ACCOUNT_PROMPT_COOLDOWN_MS,
+    );
+  }
+
+  private accountKey(uri: string, username: string): string {
+    let origin = uri;
+    try {
+      origin = new URL(uri).origin;
+    } catch {
+      origin = uri;
+    }
+    return accountPromptKey(origin, username);
   }
 
   /**

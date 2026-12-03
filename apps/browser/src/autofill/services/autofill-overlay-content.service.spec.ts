@@ -1742,22 +1742,54 @@ describe("AutofillOverlayContentService", () => {
           label.remove();
         });
 
-        it("flushes the login fields when the page calls history.pushState", () => {
+        it("does not flush a password when the page changes route without a login submit", () => {
+          const previousUrl = globalThis.location.pathname;
           const input = document.createElement("input");
           input.type = "password";
           input.value = "secret";
           document.body.appendChild(input);
           autofillOverlayContentService["installHistoryFlush"]();
 
-          globalThis.history.pushState({}, "", "/app");
+          try {
+            globalThis.history.pushState({}, "", "/app");
 
-          expect(sendExtensionMessageSpy).toHaveBeenCalledWith(
-            "formFieldSubmitted",
-            expect.objectContaining({ password: "secret" }),
-          );
-          input.remove();
-          autofillOverlayContentService["removeHistoryFlush"]();
-          globalThis.history.pushState({}, "", "/");
+            expect(sendExtensionMessageSpy).not.toHaveBeenCalledWith(
+              "formFieldSubmitted",
+              expect.objectContaining({ password: "secret" }),
+            );
+          } finally {
+            input.remove();
+            autofillOverlayContentService["removeHistoryFlush"]();
+            globalThis.history.pushState({}, "", previousUrl);
+          }
+        });
+
+        it("commits a login after submit once the page changes route", () => {
+          const previousBody = document.body.innerHTML;
+          const previousUrl = globalThis.location.pathname;
+          document.body.innerHTML = `
+            <form>
+              <input name="username" placeholder="用户名" value="ada">
+              <input type="password" name="password" value="secret">
+              <button type="submit">登录</button>
+            </form>
+          `;
+          autofillOverlayContentService["armLoginAttempt"]();
+          sendExtensionMessageSpy.mockClear();
+          autofillOverlayContentService["installHistoryFlush"]();
+
+          try {
+            globalThis.history.pushState({}, "", "/home");
+
+            expect(sendExtensionMessageSpy).toHaveBeenCalledWith(
+              "formFieldSubmitted",
+              expect.objectContaining({ username: "ada", password: "secret", committed: true }),
+            );
+          } finally {
+            autofillOverlayContentService["removeHistoryFlush"]();
+            document.body.innerHTML = previousBody;
+            globalThis.history.pushState({}, "", previousUrl);
+          }
         });
 
         it("does not flush an instance password when the purchase page navigates", () => {

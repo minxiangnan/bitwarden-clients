@@ -8,6 +8,7 @@ import { LogService } from "@bitwarden/common/platform/abstractions/log.service"
 import { BrowserApi } from "../../platform/browser/browser-api";
 import { FillCipherPolicy } from "../services/abstractions/fill-cipher-policy";
 import { generateDomainMatchPatterns } from "../utils";
+import { LOGIN_SUCCESS_WINDOW_MS } from "../utils/login-prompt";
 
 import {
   ActiveFormSubmissionRequests,
@@ -234,6 +235,15 @@ export class OverlayNotificationsBackground implements OverlayNotificationsBackg
         }
       }
     }
+    if (message.submitted) {
+      // A new submit starts its own success window. Typing afterwards must
+      // not extend the one that already started.
+      formData.submitted = true;
+      formData.submittedAt = Date.now();
+    } else if (existingModifyLoginData?.submitted) {
+      formData.submitted = true;
+      formData.submittedAt = existingModifyLoginData.submittedAt ?? Date.now();
+    }
     if (message.committed && (formData.password || formData.newPassword)) {
       formData.committed = true;
     }
@@ -353,7 +363,7 @@ export class OverlayNotificationsBackground implements OverlayNotificationsBackg
     details: chrome.webRequest.OnBeforeRequestDetails,
   ): undefined => {
     if (this.isPostSubmissionFormRedirection(details)) {
-      const modifyLoginData = this.modifyLoginCipherFormData.get(details.tabId);
+      const modifyLoginData = this.storedLoginMayPrompt(details.tabId, details);
       if (modifyLoginData) {
         this.setupNotificationInitTrigger(details.tabId, details.requestId, modifyLoginData).catch(
           (error) => this.logService.error(error),
@@ -516,15 +526,14 @@ export class OverlayNotificationsBackground implements OverlayNotificationsBackg
       return;
     }
 
-    // 302 is how a classic form (GitLab) finishes. 401/422 is how a SPA
-    // reports a rejected login. Both are a completed submit, and the prompt
-    // should still appear. Only a cancelled request (0) or a 5xx keeps the
-    // click fallback alive instead of opening the bar on a failed request.
+    // A main-frame navigation after a real submit is the success signal.
+    // An XHR rejection stays on the page and must not open the bar. A
+    // cancelled request (0) or a 5xx keeps the click fallback alive.
     if (!this.submissionStatusShouldPrompt(details.statusCode)) {
       return;
     }
 
-    const modifyLoginData = this.modifyLoginCipherFormData.get(details.tabId);
+    const modifyLoginData = this.storedLoginMayPrompt(details.tabId, details);
     if (!modifyLoginData) {
       return;
     }
@@ -806,6 +815,28 @@ export class OverlayNotificationsBackground implements OverlayNotificationsBackg
     return statusCode > 0 && statusCode < 500;
   }
 
+  /**
+   * A request opens the bar only after a login was submitted, and only when
+   * the request itself is a page navigation. An XHR on an already open page
+   * does not.
+   */
+  private storedLoginMayPrompt(
+    tabId: number,
+    details: { type?: string },
+  ): ModifyLoginCipherFormData | null {
+    const data = this.modifyLoginCipherFormData.get(tabId);
+    if (!data?.submitted || (!data.password && !data.newPassword)) {
+      return null;
+    }
+    if (Date.now() - (data.submittedAt ?? 0) > LOGIN_SUCCESS_WINDOW_MS) {
+      return null;
+    }
+    if (details.type === "xmlhttprequest" || details.type === "sub_frame") {
+      return null;
+    }
+    return data;
+  }
+
   private mergePendingSubmission(
     previous: OverlayNotificationsExtensionMessage | undefined,
     next: OverlayNotificationsExtensionMessage,
@@ -820,6 +851,7 @@ export class OverlayNotificationsBackground implements OverlayNotificationsBackg
       password: next.password || previous.password,
       newPassword: next.newPassword || previous.newPassword,
       committed: next.committed || previous.committed,
+      submitted: next.submitted || previous.submitted,
     };
   }
 

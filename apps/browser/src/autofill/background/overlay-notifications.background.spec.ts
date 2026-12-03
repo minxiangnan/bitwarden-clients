@@ -802,13 +802,14 @@ describe("OverlayNotificationsBackground", () => {
         expect(cipherNotificationSpy).not.toHaveBeenCalled();
       });
 
-      it("does not cancel the save prompt when a login request is rejected", async () => {
+      it("does not open the bar when a login request is only an xhr rejection", async () => {
         sendMockExtensionMessage(
           {
             command: "formFieldSubmitted",
             uri: "https://example.com/login",
             username: "ada",
             password: "secret",
+            submitted: true,
           },
           sender,
         );
@@ -833,12 +834,13 @@ describe("OverlayNotificationsBackground", () => {
             url: "https://auth.example.net/login",
             tabId: sender.tab.id,
             statusCode: 401,
+            type: "xmlhttprequest",
             requestId,
           }),
         );
         await flushPromises();
 
-        expect(cipherNotificationSpy).toHaveBeenCalled();
+        expect(cipherNotificationSpy).not.toHaveBeenCalled();
       });
 
       it("leaves the click fallback in place when the login request fails with a server error", async () => {
@@ -889,6 +891,7 @@ describe("OverlayNotificationsBackground", () => {
             username: "username",
             password: "password",
             newPassword: "newPassword",
+            submitted: true,
           },
           sender,
         );
@@ -1028,6 +1031,7 @@ describe("OverlayNotificationsBackground", () => {
             username: "",
             password: "password",
             newPassword: "newPassword",
+            submitted: true,
           },
           sender,
         );
