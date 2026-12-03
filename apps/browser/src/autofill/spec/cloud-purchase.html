@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>云服务器购买</title>
+  </head>
+  <body>
+    <header>
+      <input type="search" name="q" placeholder="云服务器" aria-label="搜索" />
+    </header>
+    <main>
+      <div role="tablist">
+        <button type="button" data-product="jp-bgp">日本BGP云主机 16核 16GB G型</button>
+        <button type="button" data-product="os-alma">AlmaLinux</button>
+        <button type="button" data-product="os-tencent">TencentOS-Server</button>
+      </div>
+      <form id="purchase" action="/buy" method="post">
+        <label>数量<input type="number" name="quantity" value="1" /></label>
+        <label>优惠码<input type="text" name="coupon" autocomplete="off" /></label>
+        <label>短信验证码<input type="text" name="sms" autocomplete="one-time-code" /></label>
+        <label>实例密码<input type="password" name="instance_password" autocomplete="off" /></label>
+        <label
+          >确认密码<input type="password" name="instance_password_confirm" autocomplete="off"
+        /></label>
+        <button type="button" id="buy">立即购买</button>
+      </form>
+    </main>
+  </body>
+</html>

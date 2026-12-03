@@ -44,6 +44,8 @@ export type ModifyLoginCipherFormData = {
   username: string;
   password: string;
   newPassword: string;
+  /** True after the user submitted, pressed Enter, or clicked a login button. */
+  committed?: boolean;
 };
 
 export type ModifyLoginCipherFormDataForTab = Map<chrome.tabs.Tab["id"], ModifyLoginCipherFormData>;

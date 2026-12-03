@@ -72,7 +72,12 @@ import {
   FillCipherPolicy,
   SaveCandidate,
 } from "../services/abstractions/fill-cipher-policy";
-import { decideLoginPrompt, passwordToStore } from "../utils/login-prompt";
+import {
+  claimLoginPrompt,
+  decideLoginPrompt,
+  loginPromptKey,
+  passwordToStore,
+} from "../utils/login-prompt";
 
 import {
   AddChangePasswordNotificationQueueMessage,
@@ -731,7 +736,7 @@ export default class NotificationBackground {
     if (
       currentPasswordFieldHasValue &&
       newPasswordFieldHasValue &&
-      currentPasswordFieldValue === newPasswordFieldValue
+      passwordToStore(currentPasswordFieldValue, newPasswordFieldValue) == null
     ) {
       return false;
     }
@@ -744,10 +749,14 @@ export default class NotificationBackground {
      */
     if (authStatus === AuthenticationStatus.Locked) {
       // Queue the password we would write and decide save versus update after
-      // unlock. A change-password prompt used to be queued without the username,
-      // so unlocking could not tell which account it belonged to.
+      // unlock. A password with no username is not a login, unless the form
+      // has both the current password and a different new password.
       const lockedPassword = passwordToStore(currentPasswordFieldValue, newPasswordFieldValue);
-      if (!lockedPassword) {
+      const explicitChange =
+        passwordToStore(currentPasswordFieldValue, newPasswordFieldValue) != null &&
+        (currentPasswordFieldValue ?? "").trim().length > 0 &&
+        (newPasswordFieldValue ?? "").trim().length > 0;
+      if (!lockedPassword || (!(usernameFieldValue ?? "").trim() && !explicitChange)) {
         return false;
       }
       await this.pushAddLoginToQueue(
@@ -855,14 +864,11 @@ export default class NotificationBackground {
   }
 
   /**
-   * Same username and password on this tab already produced a bar. A second
-   * submit (the request completing, then the fallback timer) must not open another.
+   * Same username and password on this tab already produced a bar. A later
+   * different password can still show. Offering something else in between
+   * does not make the first capture show again.
    */
-  private loginPromptKeys = new Map<number, string>();
-
-  private loginPromptKey(username: string, password: string, kind: "save" | "update") {
-    return `${username.toLowerCase()}|${password}|${kind}`;
-  }
+  private loginPromptKeys = new Map<number, Set<string>>();
 
   private alreadyOfferedLogin(
     tab: chrome.tabs.Tab,
@@ -870,10 +876,10 @@ export default class NotificationBackground {
     password: string,
     kind: "save" | "update",
   ) {
-    return (
-      tab.id != null &&
-      this.loginPromptKeys.get(tab.id) === this.loginPromptKey(username, password, kind)
-    );
+    if (tab.id == null) {
+      return false;
+    }
+    return this.loginPromptKeys.get(tab.id)?.has(loginPromptKey(username, password, kind)) ?? false;
   }
 
   private rememberOfferedLogin(
@@ -882,9 +888,12 @@ export default class NotificationBackground {
     password: string,
     kind: "save" | "update",
   ) {
-    if (tab.id != null) {
-      this.loginPromptKeys.set(tab.id, this.loginPromptKey(username, password, kind));
+    if (tab.id == null) {
+      return;
     }
+    const seen = this.loginPromptKeys.get(tab.id) ?? new Set<string>();
+    claimLoginPrompt(seen, loginPromptKey(username, password, kind));
+    this.loginPromptKeys.set(tab.id, seen);
   }
 
   /**

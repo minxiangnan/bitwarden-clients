@@ -738,7 +738,15 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
    * Handles the repositioning of the autofill overlay when the form is submitted.
    */
   private handleFormFieldSubmitEvent = () => {
-    void this.sendExtensionMessage("formFieldSubmitted", this.getFormFieldData());
+    const data = this.getFormFieldData();
+    const committed = !!(data.password || data.newPassword);
+    void this.sendExtensionMessage(
+      "formFieldSubmitted",
+      committed ? { ...data, committed: true } : data,
+    );
+    if (committed) {
+      this.forgetCapturedLogin();
+    }
   };
 
   /**
@@ -758,13 +766,33 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
   /**
    * Returns the form field data used for add login and change password notifications.
    */
+  private forgetCapturedLogin() {
+    this.lastNonEmptyLoginFields = { username: "", password: "", newPassword: "" };
+    if (this.userFilledFields) {
+      delete this.userFilledFields.username;
+      delete this.userFilledFields.password;
+      delete this.userFilledFields.newPassword;
+    }
+  }
+
   private getFormFieldData = (): ModifyLoginCipherFormData => {
+    const live = readCapturedLogin(globalThis.document);
+    // A server, instance, or root password is not the account password, and it
+    // must not be paired with the login captured before this page.
+    if (live.blocked) {
+      this.forgetCapturedLogin();
+      return {
+        uri: globalThis.document.URL,
+        username: "",
+        password: "",
+        newPassword: "",
+      };
+    }
     const current = {
       username: this.userFilledFields?.["username"]?.value || "",
       password: this.userFilledFields?.["password"]?.value || "",
       newPassword: this.userFilledFields?.["newPassword"]?.value || "",
     };
-    const live = readCapturedLogin(globalThis.document);
     const username = current.username || this.lastNonEmptyLoginFields.username || live.username;
     // A qualifier keeps one slot per role, so a confirm field can overwrite the
     // old password. A page that has a distinct old and new password wins.
@@ -796,9 +824,16 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     }
     const data = this.getFormFieldData();
     if (!data.username && !data.password && !data.newPassword) {
+      if (committed) {
+        void this.sendExtensionMessage("formFieldSubmitted", { ...data, committed: true });
+      }
       return;
     }
     void this.sendExtensionMessage("formFieldSubmitted", { ...data, committed });
+    // One shot. The next click or in-page navigation must not send this login again.
+    if (committed && (data.password || data.newPassword)) {
+      this.forgetCapturedLogin();
+    }
   };
 
   private rememberLoginField(qualifier: string | undefined, value: string | undefined) {
@@ -807,6 +842,13 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
       value === "" ||
       (qualifier !== "username" && qualifier !== "password" && qualifier !== "newPassword")
     ) {
+      return;
+    }
+    if (
+      (qualifier === "password" || qualifier === "newPassword") &&
+      readCapturedLogin(globalThis.document).blocked
+    ) {
+      this.forgetCapturedLogin();
       return;
     }
     if (this.lastNonEmptyLoginFields[qualifier] === value) {
@@ -1861,6 +1903,10 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
       target.dataset.zhLastValue = target.value;
     }
     const live = readCapturedLogin(globalThis.document);
+    if (live.blocked) {
+      this.forgetCapturedLogin();
+      return;
+    }
     if (live.username) {
       this.lastNonEmptyLoginFields.username = live.username;
     }
