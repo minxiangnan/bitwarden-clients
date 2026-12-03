@@ -16,12 +16,13 @@ function Msg([int[]]$codes) {
 
 $repo = "https://github.com/minxiangnan/bitwarden-clients/releases/latest/download"
 $asset = "zh-authenticator-helper-windows-amd64.exe"
-$tmp = Join-Path $env:TEMP $asset
-$sums = Join-Path $env:TEMP "zh-authenticator-SHA256SUMS"
 $helper = $env:ZH_HELPER_EXE
 if ($helper -and (Test-Path -LiteralPath $helper)) {
   $tmp = (Resolve-Path -LiteralPath $helper).Path
 } else {
+  if (-not $env:TEMP) { throw "TEMP is not set" }
+  $tmp = Join-Path $env:TEMP $asset
+  $sums = Join-Path $env:TEMP "zh-authenticator-SHA256SUMS"
   Invoke-WebRequest -UseBasicParsing -Uri "$repo/$asset" -OutFile $tmp
   Invoke-WebRequest -UseBasicParsing -Uri "$repo/SHA256SUMS" -OutFile $sums
   $want = ""
