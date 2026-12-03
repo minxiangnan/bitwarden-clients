@@ -1,5 +1,6 @@
 import {
   consumeAppliedUpdate,
+  describeHelperDetail,
   probeHelper,
   requestHelperUpdate,
   type NativePort,
@@ -38,6 +39,25 @@ class FakePort implements NativePort {
     this.onDisconnectListeners.forEach((listener) => listener());
   }
 }
+
+describe("helper detail copy", () => {
+  it("turns Chrome's native host errors into Chinese", () => {
+    expect(
+      describeHelperDetail("Error when communicating with the native messaging host."),
+    ).toBe("小助手已经启动，但协议没有对上。请重新运行安装脚本。");
+    expect(describeHelperDetail("Native host has exited.")).toBe(
+      "小助手启动后立刻退出了。请重新运行安装脚本。",
+    );
+    expect(describeHelperDetail("timeout")).toBe("连接小助手超时。");
+    expect(describeHelperDetail("checksum")).toBe("安装包校验没有通过。");
+    expect(describeHelperDetail("Specified native messaging host not found.")).toBe("");
+    expect(describeHelperDetail("")).toBe("");
+    expect(describeHelperDetail("something unexpected")).toBe(
+      "连接小助手时出错。请重新运行安装脚本。",
+    );
+    expect(describeHelperDetail("已经是中文。")).toBe("已经是中文。");
+  });
+});
 
 describe("extension update helper", () => {
   afterEach(() => {

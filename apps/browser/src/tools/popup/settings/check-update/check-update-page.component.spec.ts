@@ -26,6 +26,7 @@ jest.mock("../../../../platform/update/extension-update-background", () => ({
 }));
 
 jest.mock("../../../../platform/update/extension-update-host", () => ({
+  ...jest.requireActual("../../../../platform/update/extension-update-host"),
   probeHelper: jest.fn(),
 }));
 
@@ -221,7 +222,8 @@ describe("CheckUpdatePageComponent", () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const text = fixture.nativeElement.textContent ?? "";
-    expect(text).toContain("Native host has exited.");
+    expect(text).toContain("小助手启动后立刻退出了。请重新运行安装脚本。");
+    expect(text).not.toContain("Native host has exited.");
     expect(text).toContain("authenticatorUpdateHelperLater");
     expect(fixture.nativeElement.querySelector("[data-testid=check-update-install]")).toBeNull();
     (

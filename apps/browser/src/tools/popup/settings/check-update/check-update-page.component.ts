@@ -23,6 +23,7 @@ import {
   watchUpdateNotice,
 } from "../../../../platform/update/extension-update-background";
 import {
+  describeHelperDetail,
   probeHelper,
   type HelperProbe,
   type HelperStatus,
@@ -50,6 +51,7 @@ type ShownHelper = {
   ],
 })
 export class CheckUpdatePageComponent {
+  protected readonly explainDetail = describeHelperDetail;
   private readonly router = inject(Router);
   private readonly dialogService = inject(DialogService);
   protected readonly releaseVersion = AUTHENTICATOR_RELEASE_VERSION;
