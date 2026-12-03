@@ -1,6 +1,7 @@
 import { CipherType } from "@bitwarden/common/vault/enums";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 
+import AutofillPageDetails from "../../models/autofill-page-details";
 import { AutoFillOptions, PageDetail } from "../../services/abstractions/autofill.service";
 import { AutofillTriageResponse } from "../../types/autofill-triage";
 import { FillResult } from "../../types/fill-result";
@@ -63,6 +64,16 @@ export abstract class AutofillOrchestrator {
    * runs no fill (use {@link unsafeAutofillTabWithCipher} to bypass that check).
    */
   abstract fillCipher(options: AutoFillOptions): Promise<FillResult>;
+
+  /**
+   * Fills a second-factor page with the login remembered for this tab, or the
+   * one saved login named in the page text. No fill when that account is unknown.
+   */
+  abstract fillSecondFactor(
+    tab: chrome.tabs.Tab,
+    details: AutofillPageDetails,
+    frameId?: number,
+  ): Promise<void>;
 
   /**
    * Collects a tab's page details and fills the given cipher into it.

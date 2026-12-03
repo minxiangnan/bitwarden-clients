@@ -26,6 +26,7 @@ import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 
 import { BrowserApi } from "../../platform/browser/browser-api";
 import { AutofillOutcome } from "../enums/autofill-outcome.enum";
+import AutofillPageDetails from "../models/autofill-page-details";
 import {
   AutofillLifecycleService,
   AutomationWorkflow,
@@ -35,7 +36,8 @@ import {
   AutofillService,
   PageDetail,
 } from "../services/abstractions/autofill.service";
-import { FillCipherPolicy } from "../services/abstractions/fill-cipher-policy";
+import { CipherUse, FillCipherPolicy } from "../services/abstractions/fill-cipher-policy";
+import { recallLogin, rememberLogin } from "../services/recent-login-memory";
 import { AutofillTriageResponse } from "../types/autofill-triage";
 import {
   AUTOFILL_ABSENT,
@@ -43,6 +45,7 @@ import {
   FillResult,
   shouldAutoCopyTotp,
 } from "../types/fill-result";
+import { cipherMatchesPageText, isSecondFactorPage } from "../utils/qualification";
 
 import { AutofillOrchestrator } from "./abstractions/autofill-orchestrator";
 
@@ -156,6 +159,8 @@ type CommitOverrides = { [requireActiveTab]?: boolean };
 export class DefaultAutofillOrchestrator implements AutofillOrchestrator {
   /** Serialized-core input; public methods and the page-load subscription feed it. */
   private readonly fillRequest$ = new Subject<FillRequest>();
+  /** Tab, URL, and cipher already filled with a code, so a second collect does not fill again. */
+  private readonly secondFactorFilledAt = new Map<string, number>();
 
   constructor(
     private lifecycleService: AutofillLifecycleService,
@@ -414,25 +419,34 @@ export class DefaultAutofillOrchestrator implements AutofillOrchestrator {
       ) {
         return;
       }
+      let cipher = plan.cipher;
+      let fillOptions = plan.options;
+      if (request.kind === "command") {
+        const preferred = await this.rememberedOrPageMatchedCipher(target, pageDetails);
+        if (preferred) {
+          cipher = preferred;
+          fillOptions = { ...fillOptions, allowTotpAutofill: true, autoSubmitLogin: false };
+        }
+      }
       const fromCommand = request.kind !== "pageLoad";
-      if (await this.resolveReprompt(plan.cipher, target, fromCommand, plan.cycleKey)) {
+      if (await this.resolveReprompt(cipher, target, fromCommand, plan.cycleKey)) {
         return;
       }
 
       let result = await this.commit({
         tab: target,
-        cipher: plan.cipher,
+        cipher,
         pageDetails,
-        ...plan.options,
+        ...fillOptions,
       });
       if (result.outcome === AutofillOutcome.Absent && request.kind !== "pageLoad") {
         const retried = await this.rereadAfterReinjection(target, request.frameId);
         if (retried.length > 0 && this.reportedFrameIsFresh(request, retried)) {
           result = await this.commit({
             tab: target,
-            cipher: plan.cipher,
+            cipher,
             pageDetails: retried,
-            ...plan.options,
+            ...fillOptions,
           });
         }
       }
@@ -661,8 +675,84 @@ export class DefaultAutofillOrchestrator implements AutofillOrchestrator {
     const result = await this.autofillService.doAutoFill(options);
     if (result.outcome === AutofillOutcome.Filled) {
       await this.recordActiveAccountActivity();
+      if (
+        options.cipher?.type === CipherType.Login &&
+        options.cipher.id &&
+        options.tab?.id != null &&
+        options.tab.url
+      ) {
+        rememberLogin(options.tab.id, options.tab.url, options.cipher.id, this.now());
+      }
     }
     return result;
+  }
+
+  /**
+   * Fills the remembered login's TOTP, or the one login whose username is printed
+   * on the page. Does nothing when neither is known. Fill only; the site submits.
+   */
+  async fillSecondFactor(
+    tab: chrome.tabs.Tab,
+    details: AutofillPageDetails,
+    frameId = 0,
+  ): Promise<void> {
+    if (!isSecondFactorPage(details) || tab.id == null || !tab.url) {
+      return;
+    }
+    const cipher = await this.rememberedOrPageMatchedCipher(tab, [{ frameId, tab, details }]);
+    if (!cipher?.id) {
+      return;
+    }
+    const key = `${tab.id}|${tab.url}|${cipher.id}`;
+    const now = this.now();
+    if (now - (this.secondFactorFilledAt.get(key) ?? 0) < 8_000) {
+      return;
+    }
+    this.secondFactorFilledAt.set(key, now);
+    await this.commit({
+      tab,
+      cipher,
+      pageDetails: [{ frameId, tab, details }],
+      fillNewPassword: false,
+      allowTotpAutofill: true,
+      allowUntrustedIframe: true,
+      skipUsernameOnlyFill: true,
+      onlyEmptyFields: false,
+      autoSubmitLogin: false,
+    });
+  }
+
+  /**
+   * The login from the previous step, or the single saved login named on the page.
+   * Returns null when the page is not a second-factor form or the account is ambiguous.
+   */
+  private async rememberedOrPageMatchedCipher(
+    tab: chrome.tabs.Tab,
+    pageDetails: PageDetail[],
+  ): Promise<CipherView | null> {
+    const second = pageDetails.find((pd) => isSecondFactorPage(pd.details));
+    if (!second || tab.id == null || !tab.url) {
+      return null;
+    }
+    const userId = await this.activeUserId();
+    if (userId == null) {
+      return null;
+    }
+    const rememberedId = recallLogin(tab.id, tab.url, this.now());
+    if (rememberedId) {
+      const [cipher] = await this.fillCipherPolicy.ciphersForIds(
+        userId,
+        [rememberedId],
+        CipherUse.UserFill,
+      );
+      if (cipher?.type === CipherType.Login) {
+        return cipher;
+      }
+    }
+    const text = `${second.details.title ?? ""} ${second.details.visibleText ?? ""}`;
+    const ciphers = await this.fillCipherPolicy.ciphersForUrl(tab.url, userId, CipherUse.UserFill);
+    const matches = ciphers.filter((cipher) => cipherMatchesPageText(cipher.login?.username, text));
+    return matches.length === 1 ? matches[0] : null;
   }
 
   /**

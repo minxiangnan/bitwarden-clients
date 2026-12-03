@@ -245,10 +245,10 @@
     "message": "自动填充身份"
   },
   "fillVerificationCode": {
-    "message": "填写验证码"
+    "message": "填充验证码"
   },
   "fillVerificationCodeAria": {
-    "message": "填写验证码",
+    "message": "填充验证码",
     "description": "Aria label for the heading displayed the inline menu for totp code autofill"
   },
   "generatePasswordCopied": {

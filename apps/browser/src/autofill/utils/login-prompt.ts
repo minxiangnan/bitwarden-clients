@@ -2,6 +2,8 @@ import { CipherType } from "@bitwarden/common/vault/enums";
 import { CipherViewLike } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 import { isGenericPassword } from "@bitwarden/common/vault/utils/generic-password";
 
+import { usernameMatches } from "./qualification";
+
 /**
  * A login the save prompt may match. Generic passwords are secure notes and never qualify.
  */
@@ -122,7 +124,11 @@ export function decideLoginPrompt(input: {
     return { action: "none" };
   }
 
-  const sameUser = logins.filter((cipher) => usernamesMatch(cipher.login?.username, entered));
+  const sameUser = logins.filter(
+    (cipher) =>
+      usernamesMatch(cipher.login?.username, entered) ||
+      usernameMatches(cipher.login?.username, entered),
+  );
   if (sameUser.length === 0) {
     if (input.changeForm) {
       return { action: "none" };

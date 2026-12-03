@@ -9,6 +9,7 @@ import { AUTHENTICATOR_SYNC_SNAPSHOT } from "@bitwarden/common/vault/services/ke
 // eslint-disable-next-line no-restricted-imports
 import { EncString, EncryptService, SymmetricCryptoKey } from "@bitwarden/legacy-crypto";
 
+import { linkedCipherId } from "./authenticator-link";
 import { bestAuthenticatorForUrl, totpSeedForEntry } from "./authenticator-match";
 import { kindFromStored, splitAuthenticatorNotes } from "./authenticator-meta";
 import {
@@ -31,35 +32,62 @@ export function createAuthenticatorTotpLookup(
   deps: LookupDeps,
 ): (url: string) => Promise<string | null> {
   return async (url: string) => {
-    try {
-      const account = await firstValueFrom(deps.accountService.activeAccount$);
-      const userId = account?.id;
-      if (userId == null) {
-        return null;
-      }
-      const snapshot = await firstValueFrom(
-        deps.stateProvider.getUser(userId, AUTHENTICATOR_SYNC_SNAPSHOT).state$,
-      );
-      if (snapshot?.source !== "sync" || snapshot.entries.length === 0) {
-        return null;
-      }
-      const key = await firstValueFrom(deps.keyService.userKey$(userId));
-      if (key == null) {
-        return null;
-      }
-      const entries: AuthenticatorEntryView[] = [];
-      for (const entry of snapshot.entries) {
-        entries.push(
-          await decryptEntry(entry, key as unknown as SymmetricCryptoKey, deps.encryptService),
-        );
-      }
-      const match = bestAuthenticatorForUrl(entries, url);
-      return match ? totpSeedForEntry(match) : null;
-    } catch (error) {
-      deps.logService.error(error);
+    const entries = await loadDecryptedEntries(deps);
+    if (!entries) {
       return null;
     }
+    const match = bestAuthenticatorForUrl(entries, url);
+    return match ? totpSeedForEntry(match) : null;
   };
+}
+
+/** The seed of the authenticator row linked to this cipher, not a host-wide match. */
+export function createAuthenticatorCipherLookup(
+  deps: LookupDeps,
+): (cipherId: string) => Promise<string | null> {
+  return async (cipherId: string) => {
+    if (!cipherId) {
+      return null;
+    }
+    const entries = await loadDecryptedEntries(deps);
+    if (!entries) {
+      return null;
+    }
+    const match = entries.find(
+      (entry) => entry.deletedAt == null && linkedCipherId(entry) === cipherId,
+    );
+    return match ? totpSeedForEntry(match) : null;
+  };
+}
+
+async function loadDecryptedEntries(deps: LookupDeps): Promise<AuthenticatorEntryView[] | null> {
+  try {
+    const account = await firstValueFrom(deps.accountService.activeAccount$);
+    const userId = account?.id;
+    if (userId == null) {
+      return null;
+    }
+    const snapshot = await firstValueFrom(
+      deps.stateProvider.getUser(userId, AUTHENTICATOR_SYNC_SNAPSHOT).state$,
+    );
+    if (snapshot?.source !== "sync" || snapshot.entries.length === 0) {
+      return null;
+    }
+    const key = await firstValueFrom(deps.keyService.userKey$(userId));
+    if (key == null) {
+      return null;
+    }
+    const entries: AuthenticatorEntryView[] = [];
+    for (const entry of snapshot.entries) {
+      entries.push(
+        await decryptEntry(entry, key as unknown as SymmetricCryptoKey, deps.encryptService),
+      );
+    }
+    return entries;
+  } catch (error) {
+    deps.logService.error(error);
+    return null;
+  }
 }
 
 async function decryptEntry(
@@ -89,6 +117,7 @@ async function decryptEntry(
     creationDate: entry.creationDate,
     undecryptable,
     kind: kindFromStored(split.meta, split.hasTrailer, digits),
+    notesExtras: split.extras,
     host: split.meta.host,
     tags: split.meta.tags,
     counter: split.meta.counter,

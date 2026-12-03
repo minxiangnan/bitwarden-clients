@@ -66,6 +66,12 @@ export interface GenerateFillScriptOptions {
   defaultUriMatch: UriMatchStrategySetting;
   focusedFieldOpid?: string;
   inlineMenuFillType?: InlineMenuFillType;
+  /**
+   * A TOTP already resolved for this fill, including a wait for the next code
+   * when the current window is about to roll. When set, the fill script uses
+   * these digits and does not ask the TOTP service again.
+   */
+  resolvedTotpCode?: string;
 }
 
 export type CollectPageDetailsResponseMessage = {
@@ -108,6 +114,13 @@ export abstract class AutofillService {
   doAutoFill!: (options: AutoFillOptions) => Promise<FillResult>;
   /** Supplies a TOTP seed from the authenticator list when the login has none. */
   setAuthenticatorTotpLookup!: (lookup: (url: string) => Promise<string | null>) => void;
+  /** Supplies a TOTP seed from an authenticator row linked to this cipher id. */
+  setAuthenticatorCipherLookup!: (lookup: (cipherId: string) => Promise<string | null>) => void;
+  /**
+   * The seed for this login: its own TOTP, then a linked authenticator row,
+   * then the URL lookup when `url` is given.
+   */
+  seedForCipher!: (cipher: CipherView, url?: string) => Promise<string | null>;
   /** Non-null asserted. */
   setAutoFillOnPageLoadOrgPolicy!: () => Promise<void>;
   /** Non-null asserted. */

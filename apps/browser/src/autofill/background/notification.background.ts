@@ -72,6 +72,7 @@ import {
   FillCipherPolicy,
   SaveCandidate,
 } from "../services/abstractions/fill-cipher-policy";
+import { rememberLogin } from "../services/recent-login-memory";
 import {
   accountPromptIsCooling,
   accountPromptKey,
@@ -81,6 +82,7 @@ import {
   loginPromptKey,
   passwordToStore,
 } from "../utils/login-prompt";
+import { usernameMatches } from "../utils/qualification";
 
 import {
   AddChangePasswordNotificationQueueMessage,
@@ -773,6 +775,7 @@ export default class NotificationBackground {
     }
 
     const ciphersForURL = await this.ciphersForSavePrompt(data.uri, activeUserId, data, tab);
+    this.rememberMatchingLogin(tab, data.uri, usernameFieldValue, ciphersForURL);
 
     const decision = decideLoginPrompt({
       ciphers: ciphersForURL,
@@ -826,6 +829,28 @@ export default class NotificationBackground {
    * have and is corrected once the list arrives.
    */
   private savePromptRetry = new Set<number>();
+
+  /**
+   * A submitted username that matches a saved login is the account for the
+   * next page. The save prompt decision is unchanged.
+   */
+  private rememberMatchingLogin(
+    tab: chrome.tabs.Tab,
+    uri: string | null | undefined,
+    username: string | null | undefined,
+    ciphers: CipherView[],
+  ): void {
+    if (tab.id == null || !uri || !username) {
+      return;
+    }
+    const match = ciphers.find(
+      (cipher) =>
+        cipher.type === CipherType.Login && usernameMatches(cipher.login?.username, username),
+    );
+    if (match?.id) {
+      rememberLogin(tab.id, uri, match.id);
+    }
+  }
 
   private async ciphersForSavePrompt(
     uri: string,

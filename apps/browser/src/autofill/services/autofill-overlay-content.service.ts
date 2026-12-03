@@ -57,6 +57,7 @@ import {
   readCapturedLogin,
   readLoginSurface,
 } from "../utils/login-prompt";
+import { otpTargets } from "../utils/qualification";
 import { getSubFrameUrlVariations } from "../utils/url-variations";
 
 import {
@@ -1457,6 +1458,10 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     }
 
     autofillFieldData.inlineMenuFillType = CipherType.Login;
+    if (otpTargets(pageDetails).some((field) => field.opid === autofillFieldData.opid)) {
+      autofillFieldData.accountCreationFieldType = InlineMenuAccountCreationFieldType.Totp;
+      return;
+    }
     autofillFieldData.showPasskeys = (
       autofillFieldData.autoCompleteType || ([] as string[])
     ).includes("webauthn");
