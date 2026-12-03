@@ -373,6 +373,7 @@ describe("CollectAutofillContentService", () => {
             htmlAncestorHeadings: [],
           },
         },
+        actionTexts: [],
         fields: [
           {
             opid: "__0",

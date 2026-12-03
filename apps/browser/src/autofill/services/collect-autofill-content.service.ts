@@ -579,7 +579,28 @@ export class CollectAutofillContentService implements CollectAutofillContentServ
       forms: autofillFormsData,
       fields: autofillFieldsData,
       collectedTimestamp: Date.now(),
+      actionTexts: this.collectActionTexts(),
     };
+  }
+
+  /**
+   * Labels of buttons and submit controls. A login form is recognized from a
+   * 「登录」 button even when the password input says autocomplete=new-password.
+   */
+  private collectActionTexts(): string[] {
+    const nodes = document.querySelectorAll("button, input[type='submit'], input[type='button']");
+    const texts: string[] = [];
+    nodes.forEach((node) => {
+      const value =
+        node instanceof HTMLInputElement
+          ? node.value || node.getAttribute("aria-label") || ""
+          : node.textContent || node.getAttribute("aria-label") || "";
+      const trimmed = value.replace(/\s+/g, " ").trim();
+      if (trimmed) {
+        texts.push(trimmed.slice(0, 80));
+      }
+    });
+    return texts.slice(0, 30);
   }
 
   /**

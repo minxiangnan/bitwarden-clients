@@ -21,4 +21,9 @@ export default class AutofillPageDetails {
   fields!: AutofillField[];
   /** Non-null asserted. */
   collectedTimestamp!: number;
+  /**
+   * Visible button and submit labels. Used to tell a login form from a
+   * registration or password-reset form when a password's autocomplete is wrong.
+   */
+  actionTexts?: string[];
 }

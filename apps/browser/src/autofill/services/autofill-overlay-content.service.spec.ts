@@ -1567,6 +1567,128 @@ describe("AutofillOverlayContentService", () => {
       });
     });
 
+    it("does not mark a login password for generation when autocomplete is new-password", async () => {
+      const passwordElement = document.getElementById(
+        "password-field",
+      ) as ElementWithOpId<FormFieldElement>;
+      passwordElement.opid = "password-field";
+      const username = createAutofillFieldMock({
+        opid: "username-field",
+        form: "validFormId",
+        htmlName: "username",
+        htmlID: "username",
+        placeholder: "用户名",
+        type: "text",
+        viewable: true,
+        autoCompleteType: "username",
+        title: "",
+        "label-left": "",
+        "label-right": "",
+        "label-top": "",
+        "label-tag": "",
+        "label-aria": "",
+      });
+      const password = createAutofillFieldMock({
+        opid: "password-field",
+        form: "validFormId",
+        htmlName: "password",
+        htmlID: "password",
+        placeholder: "密码",
+        type: "password",
+        viewable: true,
+        autoCompleteType: "new-password",
+        title: "",
+        "label-left": "密码",
+        "label-right": "",
+        "label-top": "",
+        "label-tag": "请联系管理员重置密码",
+        "label-aria": "请联系管理员重置密码",
+        "aria-describedby": "请联系管理员重置密码",
+      });
+      const details = {
+        title: "密码登录",
+        url: "http://192.168.11.11/admin/login",
+        documentUrl: "http://192.168.11.11/admin/login",
+        forms: {
+          validFormId: {
+            opid: "validFormId",
+            htmlName: "login",
+            htmlID: "login-form",
+            htmlAction: "/login",
+            htmlMethod: "post",
+            htmlClass: "",
+            htmlAncestorHeadings: ["密码登录"],
+          },
+        },
+        fields: [username, password],
+        actionTexts: ["登录", "请联系管理员重置密码"],
+        collectedTimestamp: 0,
+      } as AutofillPageDetails;
+
+      await autofillOverlayContentService.setupOverlayListeners(passwordElement, password, details);
+
+      expect(password.inlineMenuFillType).toEqual(CipherType.Login);
+      expect(password.accountCreationFieldType).toBeUndefined();
+    });
+
+    it("still offers generation on a password field that has a confirm password", async () => {
+      const confirmElement = document.createElement("input");
+      confirmElement.type = "password";
+      confirmElement.id = "confirm-field";
+      document.getElementById("validFormId")?.appendChild(confirmElement);
+      const confirmElementWithOpid = confirmElement as ElementWithOpId<FormFieldElement>;
+      confirmElementWithOpid.opid = "confirm-field";
+      const password = createAutofillFieldMock({
+        opid: "password-field",
+        form: "validFormId",
+        htmlName: "password",
+        htmlID: "password",
+        placeholder: "密码",
+        type: "password",
+        viewable: true,
+        autoCompleteType: "new-password",
+        elementNumber: 1,
+      });
+      const confirm = createAutofillFieldMock({
+        opid: "confirm-field",
+        form: "validFormId",
+        htmlName: "confirm",
+        htmlID: "confirm",
+        placeholder: "确认密码",
+        type: "password",
+        viewable: true,
+        autoCompleteType: "new-password",
+        elementNumber: 2,
+      });
+      const details = {
+        title: "注册",
+        url: "http://example.com/register",
+        documentUrl: "http://example.com/register",
+        forms: {
+          validFormId: {
+            opid: "validFormId",
+            htmlName: "register",
+            htmlID: "register-form",
+            htmlAction: "/register",
+            htmlMethod: "post",
+            htmlClass: "",
+            htmlAncestorHeadings: [],
+          },
+        },
+        fields: [password, confirm],
+        actionTexts: ["注册"],
+        collectedTimestamp: 0,
+      } as AutofillPageDetails;
+
+      await autofillOverlayContentService.setupOverlayListeners(
+        confirmElementWithOpid,
+        confirm,
+        details,
+      );
+
+      expect(confirm.inlineMenuFillType).toEqual(InlineMenuFillTypes.PasswordGeneration);
+    });
+
     describe("setTargetedFieldFillType", () => {
       const setFillType = (overrides: Partial<AutofillField>) => {
         const field = createAutofillFieldMock({ targeted: true, ...overrides });

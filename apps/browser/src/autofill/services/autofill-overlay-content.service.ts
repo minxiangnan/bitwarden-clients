@@ -48,6 +48,7 @@ import {
   throttle,
 } from "../utils";
 import { EventSecurity } from "../utils/event-security";
+import { isLoginShapedForm, shouldOfferGeneratedPassword } from "../utils/generated-password-offer";
 import {
   captureCanPrompt,
   eventCommitsLogin,
@@ -1326,7 +1327,7 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
      * authoritative override for subsequent checks
      */
     if (autofillFieldData.targeted) {
-      this.setTargetedFieldFillType(autofillFieldData);
+      this.setTargetedFieldFillType(autofillFieldData, pageDetails);
       return false;
     }
 
@@ -1347,7 +1348,7 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     if (
       this.inlineMenuFieldQualificationService.isFieldForLoginForm(autofillFieldData, pageDetails)
     ) {
-      void this.setQualifiedLoginFillType(autofillFieldData);
+      void this.setQualifiedLoginFillType(autofillFieldData, pageDetails);
       return false;
     }
 
@@ -1368,7 +1369,7 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
         pageDetails,
       )
     ) {
-      this.setQualifiedAccountCreationFillType(autofillFieldData);
+      this.setQualifiedAccountCreationFillType(autofillFieldData, pageDetails);
       return false;
     }
 
@@ -1390,12 +1391,20 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
    * Maps a targeted field's qualifier to the correct inline menu fill type,
    * bypassing heuristic qualification.
    */
-  private setTargetedFieldFillType(autofillFieldData: AutofillField): void {
+  private setTargetedFieldFillType(
+    autofillFieldData: AutofillField,
+    pageDetails?: AutofillPageDetails,
+  ): void {
     // Targeted fields use AutofillTargetingRuleType values in fieldQualifier,
     // which are distinct from the heuristic AutofillFieldQualifierType values.
     const qualifier = autofillFieldData.fieldQualifier as AutofillTargetingRuleType;
 
     if (qualifier === AutofillTargetingRuleTypes.newPassword) {
+      if (pageDetails && isLoginShapedForm(autofillFieldData, pageDetails)) {
+        autofillFieldData.inlineMenuFillType = CipherType.Login;
+        autofillFieldData.accountCreationFieldType = undefined;
+        return;
+      }
       autofillFieldData.inlineMenuFillType = InlineMenuFillTypes.PasswordGeneration;
       return;
     }
@@ -1440,7 +1449,10 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
    *
    * @param autofillFieldData - Autofill field data captured from the form field element.
    */
-  private async setQualifiedLoginFillType(autofillFieldData: AutofillField) {
+  private async setQualifiedLoginFillType(
+    autofillFieldData: AutofillField,
+    pageDetails: AutofillPageDetails,
+  ) {
     // Check if this is a current password field in a password change form
     if (this.inlineMenuFieldQualificationService.isUpdateCurrentPasswordField(autofillFieldData)) {
       autofillFieldData.inlineMenuFillType = InlineMenuFillTypes.CurrentPasswordUpdate;
@@ -1458,6 +1470,13 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
       return;
     }
 
+    // A login password only offers generation when the form is actually a
+    // registration, change, or reset. No saved login must not invent one.
+    if (!shouldOfferGeneratedPassword(autofillFieldData, pageDetails)) {
+      autofillFieldData.accountCreationFieldType = undefined;
+      return;
+    }
+
     this.qualifyAccountCreationFieldType(autofillFieldData);
   }
 
@@ -1466,8 +1485,14 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
    *
    * @param autofillFieldData - Autofill field data captured from the form field element.
    */
-  private setQualifiedAccountCreationFillType(autofillFieldData: AutofillField) {
-    if (this.inlineMenuFieldQualificationService.isNewPasswordField(autofillFieldData)) {
+  private setQualifiedAccountCreationFillType(
+    autofillFieldData: AutofillField,
+    pageDetails: AutofillPageDetails,
+  ) {
+    if (
+      this.inlineMenuFieldQualificationService.isNewPasswordField(autofillFieldData) ||
+      shouldOfferGeneratedPassword(autofillFieldData, pageDetails)
+    ) {
       autofillFieldData.inlineMenuFillType = InlineMenuFillTypes.PasswordGeneration;
       this.qualifyAccountCreationFieldType(autofillFieldData);
       return;
