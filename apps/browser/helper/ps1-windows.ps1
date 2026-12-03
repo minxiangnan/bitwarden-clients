@@ -93,7 +93,14 @@ $hostName = "com.minxiangnan.zhauthenticator"
 $regPath = "HKCU:\Software\Google\Chrome\NativeMessagingHosts\$hostName"
 $hostJson = (Get-Item -LiteralPath $regPath).GetValue("")
 if (-not $hostJson -or -not (Test-Path -LiteralPath $hostJson)) { throw "Chrome native host was not registered" }
-$hostBody = [System.IO.File]::ReadAllText($hostJson)
+$hostBytes = [System.IO.File]::ReadAllBytes($hostJson)
+if ($hostBytes.Length -ge 3 -and $hostBytes[0] -eq 0xEF -and $hostBytes[1] -eq 0xBB -and $hostBytes[2] -eq 0xBF) {
+  throw "host manifest has a UTF-8 BOM"
+}
+if ($hostBytes.Length -ge 2 -and $hostBytes[0] -eq 0xFF -and $hostBytes[1] -eq 0xFE) {
+  throw "host manifest is UTF-16"
+}
+$hostBody = [System.IO.File]::ReadAllText($hostJson, (New-Object System.Text.UTF8Encoding $false))
 if ($hostBody -notmatch "pchdkkpmcahbbojjppmjjcfnnpdlajak") { throw "host manifest missing extension id" }
 $edge = "HKCU:\Software\Microsoft\Edge\NativeMessagingHosts\$hostName"
 if (-not (Test-Path -LiteralPath $edge)) { throw "Edge native host was not registered" }

@@ -17,6 +17,7 @@ import {
   detectBrowserKind,
   type UpdateNotice,
 } from "../../../../platform/update/extension-update";
+import { downloadExtensionUpdate } from "../../../../platform/update/extension-update-background";
 import {
   markAppliedVersion,
   probeHelper,
@@ -24,7 +25,7 @@ import {
   type HelperState,
 } from "../../../../platform/update/extension-update-host";
 
-type UpdatePhase = "checking" | HelperState | "working" | "failed";
+type UpdatePhase = "checking" | HelperState | "working" | "failed" | "downloaded";
 
 /** Confirm, then let the local helper replace this unpacked folder. */
 @Component({
@@ -41,6 +42,7 @@ export class ExtensionUpdateDialogComponent {
   protected readonly helperUrl = HELPER_INSTALL_URL;
   protected readonly title = `${this.i18n.t("authenticatorUpdateFound")} ${this.notice.version}`;
   protected readonly phase = signal<UpdatePhase>("checking");
+  protected readonly detail = signal("");
 
   constructor() {
     void this.look();
@@ -48,9 +50,12 @@ export class ExtensionUpdateDialogComponent {
 
   private async look(): Promise<void> {
     try {
-      this.phase.set(await probeHelper());
-    } catch {
-      this.phase.set("missing");
+      const probe = await probeHelper();
+      this.detail.set(probe.detail);
+      this.phase.set(probe.status);
+    } catch (error) {
+      this.detail.set(error instanceof Error ? error.message : "");
+      this.phase.set("unreachable");
     }
   }
 
@@ -70,6 +75,7 @@ export class ExtensionUpdateDialogComponent {
       );
       if (result.ok === false) {
         const code = result.code;
+        this.detail.set(code);
         if (code === "missing-path") {
           this.phase.set("needs-path");
         } else if (code === "missing") {
@@ -85,6 +91,11 @@ export class ExtensionUpdateDialogComponent {
       consumeRuntimeLastError();
       this.phase.set("failed");
     }
+  }
+
+  protected async download(): Promise<void> {
+    await downloadExtensionUpdate(this.notice.downloadUrl);
+    this.phase.set("downloaded");
   }
 
   protected async openHelper(event: Event): Promise<void> {
