@@ -19,6 +19,7 @@ import {
 } from "../../../../platform/update/extension-update";
 import { downloadExtensionUpdate } from "../../../../platform/update/extension-update-background";
 import {
+  describeHelperDetail,
   markAppliedVersion,
   probeHelper,
   requestHelperUpdate,
@@ -43,6 +44,7 @@ export class ExtensionUpdateDialogComponent {
   protected readonly title = `${this.i18n.t("authenticatorUpdateFound")} ${this.notice.version}`;
   protected readonly phase = signal<UpdatePhase>("checking");
   protected readonly detail = signal("");
+  protected readonly explainDetail = describeHelperDetail;
 
   constructor() {
     void this.look();

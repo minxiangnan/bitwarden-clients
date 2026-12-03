@@ -67,7 +67,9 @@
       @case ("unreachable") {
         <p data-zh-update-helper data-testid="check-update-helper-error">
           {{ "authenticatorUpdateHelperUnreachable" | i18n }}
-          <span data-testid="check-update-helper-detail">{{ helper().detail }}</span>
+          @if (explainDetail(helper().detail); as line) {
+            <span data-testid="check-update-helper-detail">{{ line }}</span>
+          }
         </p>
       }
     }

@@ -9,7 +9,9 @@
       @case ("unreachable") {
         <p class="tw-m-0 tw-text-sm tw-leading-5" data-testid="extension-update-helper-error">
           {{ "authenticatorUpdateHelperUnreachable" | i18n }}
-          <span data-testid="extension-update-helper-detail">{{ detail() }}</span>
+          @if (explainDetail(detail()); as line) {
+            <span data-testid="extension-update-helper-detail">{{ line }}</span>
+          }
         </p>
       }
       @case ("needs-path") {
@@ -30,7 +32,9 @@
       @case ("failed") {
         <p class="tw-m-0 tw-text-sm" role="alert" data-testid="extension-update-failed">
           {{ "authenticatorUpdateRolledBack" | i18n }}
-          <span data-testid="extension-update-helper-detail">{{ detail() }}</span>
+          @if (explainDetail(detail()); as line) {
+            <span data-testid="extension-update-helper-detail">{{ line }}</span>
+          }
         </p>
       }
       @case ("checking") {

@@ -33,6 +33,49 @@ type HelperMessage = {
 
 const MISSING_HOST = /not found|forbidden|access to the specified native messaging host/i;
 
+const HELPER_DETAIL_TEXT: Record<string, string> = {
+  "Error when communicating with the native messaging host.":
+    "小助手已经启动，但协议没有对上。请重新运行安装脚本。",
+  "Native host has exited.": "小助手启动后立刻退出了。请重新运行安装脚本。",
+  "Specified native messaging host not found.": "",
+  "Access to the specified native messaging host is forbidden.": "浏览器不允许这个扩展连接小助手。",
+  timeout: "连接小助手超时。",
+  disconnected: "和小助手的连接断了。",
+  "missing-path": "",
+  missing: "",
+  checksum: "安装包校验没有通过。",
+  download: "没有下载到安装包。",
+  "bad-version": "版本号不对。",
+  "bad-command": "小助手不认识这条命令。",
+  failed: "",
+  "rolled-back": "",
+};
+
+/** Chinese sentence for a helper or Chrome error. Raw English stays off the screen. */
+export function describeHelperDetail(detail: string): string {
+  const trimmed = detail.trim();
+  if (trimmed === "") {
+    return "";
+  }
+  const known = HELPER_DETAIL_TEXT[trimmed];
+  if (known !== undefined) {
+    return known;
+  }
+  if (isAscii(trimmed)) {
+    return "连接小助手时出错。请重新运行安装脚本。";
+  }
+  return trimmed;
+}
+
+function isAscii(value: string): boolean {
+  for (let index = 0; index < value.length; index++) {
+    if (value.charCodeAt(index) > 127) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function isThenable(value: unknown): value is Promise<unknown> {
   return value != null && typeof (value as { then?: unknown }).then === "function";
 }
