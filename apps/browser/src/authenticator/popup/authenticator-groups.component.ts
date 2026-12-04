@@ -20,6 +20,7 @@ import { AuthenticatorGroupRecord, readGroupCatalog } from "../authenticator-gro
 import { AuthenticatorEntryView } from "../authenticator.models";
 
 import { AUTHENTICATOR_DRAG_HOLD_MS } from "./authenticator-list.component";
+import { authenticatorSaveErrorKey } from "./authenticator-api.service";
 import { AuthenticatorGroupNameError, AuthenticatorService } from "./authenticator.service";
 
 @Component({
@@ -158,7 +159,7 @@ export class AuthenticatorGroupsComponent {
       message:
         error instanceof AuthenticatorGroupNameError
           ? this.i18n.t("authenticatorGroupNameInvalid")
-          : this.i18n.t("serverSaveFailed"),
+          : this.i18n.t(authenticatorSaveErrorKey(error)),
     });
   }
 }

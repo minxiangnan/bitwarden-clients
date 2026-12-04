@@ -3,7 +3,11 @@ import { mock } from "jest-mock-extended";
 import { ApiService } from "@bitwarden/common/abstractions/api.service";
 import { ErrorResponse } from "@bitwarden/common/models/response/error.response";
 
-import { AuthenticatorApiService, isAuthenticatorUnsupported } from "./authenticator-api.service";
+import {
+  AuthenticatorApiService,
+  authenticatorSaveErrorKey,
+  isAuthenticatorUnsupported,
+} from "./authenticator-api.service";
 
 describe("AuthenticatorApiService", () => {
   const apiService = mock<ApiService>();
@@ -80,5 +84,11 @@ describe("AuthenticatorApiService", () => {
     expect(isAuthenticatorUnsupported(new ErrorResponse({}, 404))).toBe(true);
     expect(isAuthenticatorUnsupported(new ErrorResponse({}, 500))).toBe(false);
     expect(isAuthenticatorUnsupported(new Error("missing"))).toBe(false);
+  });
+
+  it("names the unsupported server instead of a network failure", () => {
+    expect(authenticatorSaveErrorKey(new ErrorResponse({}, 404))).toBe("authenticatorUnsupported");
+    expect(authenticatorSaveErrorKey(new ErrorResponse({}, 500))).toBe("serverSaveFailed");
+    expect(authenticatorSaveErrorKey(new Error("offline"))).toBe("serverSaveFailed");
   });
 });

@@ -9513,6 +9513,9 @@
   "authenticatorLoadError": {
     "message": "Could not load authenticator codes."
   },
+  "authenticatorUnsupported": {
+    "message": "This server does not support authenticator sync."
+  },
   "copiedCheck": {
     "message": "Copied ✓"
   },
