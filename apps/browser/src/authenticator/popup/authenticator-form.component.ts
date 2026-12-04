@@ -46,6 +46,7 @@ import {
 } from "../authenticator.models";
 import { normalizeAlias } from "../mcp/mcp-crypto";
 
+import { authenticatorSaveErrorKey } from "./authenticator-api.service";
 import {
   AuthenticatorConflictError,
   AuthenticatorDraft,
@@ -335,11 +336,12 @@ export class AuthenticatorFormComponent implements OnInit {
         await this.router.navigate(["/tabs/authenticator"]);
         return;
       }
-      this.errorKey.set("authenticatorSaveError");
+      const key = authenticatorSaveErrorKey(error);
+      this.errorKey.set(key);
       this.toast.showToast({
         variant: "error",
         title: null,
-        message: this.i18n.t("serverSaveFailed"),
+        message: this.i18n.t(key),
       });
     } finally {
       this.saving.set(false);
@@ -364,11 +366,11 @@ export class AuthenticatorFormComponent implements OnInit {
     this.saving.set(true);
     try {
       await this.authenticator.move(id, direction);
-    } catch {
+    } catch (error) {
       this.toast.showToast({
         variant: "error",
         title: null,
-        message: this.i18n.t("serverSaveFailed"),
+        message: this.i18n.t(authenticatorSaveErrorKey(error)),
       });
     } finally {
       this.saving.set(false);
@@ -406,11 +408,11 @@ export class AuthenticatorFormComponent implements OnInit {
         }
       }
       await this.router.navigate(["/tabs/authenticator"]);
-    } catch {
+    } catch (error) {
       this.toast.showToast({
         variant: "error",
         title: null,
-        message: this.i18n.t("serverSaveFailed"),
+        message: this.i18n.t(authenticatorSaveErrorKey(error)),
       });
     } finally {
       this.saving.set(false);
@@ -427,8 +429,8 @@ export class AuthenticatorFormComponent implements OnInit {
         return;
       }
       await this.acceptInput(uri, !this.editing());
-    } catch {
-      this.errorKey.set("authenticatorSaveError");
+    } catch (error) {
+      this.errorKey.set(authenticatorSaveErrorKey(error));
     } finally {
       this.scanning.set(false);
     }

@@ -55,6 +55,7 @@ import {
 
 import { AuthenticatorCodeComponent } from "./authenticator-code.component";
 import { AuthenticatorUiService } from "./authenticator-ui.service";
+import { authenticatorSaveErrorKey } from "./authenticator-api.service";
 import { AuthenticatorService, TotpOrderCipherMissingError } from "./authenticator.service";
 import { McpAccessService } from "./mcp-access.service";
 
@@ -273,8 +274,8 @@ export class AuthenticatorListComponent {
     if (entry.kind === "hotp" && !this.readOnly()) {
       try {
         await this.authenticator.advanceHotp(entry);
-      } catch {
-        this.failSave();
+      } catch (error) {
+        this.failSave(error);
       }
     }
   }
@@ -339,12 +340,8 @@ export class AuthenticatorListComponent {
         title: null,
         message: this.i18n.t("authenticatorScanFound"),
       });
-    } catch {
-      this.toast.showToast({
-        variant: "error",
-        title: null,
-        message: this.i18n.t("serverSaveFailed"),
-      });
+    } catch (error) {
+      this.failSave(error);
     } finally {
       this.scanning.set(false);
     }
@@ -436,8 +433,8 @@ export class AuthenticatorListComponent {
     }
     try {
       await this.authenticator.setEntryGroup(entry, groupId);
-    } catch {
-      this.failSave();
+    } catch (error) {
+      this.failSave(error);
     }
   }
 
@@ -582,7 +579,7 @@ export class AuthenticatorListComponent {
           message: this.i18n.t("authenticatorOrderUnsynced"),
         });
       } else {
-        this.failSave();
+        this.failSave(error);
       }
     } finally {
       this.busyId.set(null);
@@ -617,11 +614,11 @@ export class AuthenticatorListComponent {
     });
   }
 
-  private failSave(): void {
+  private failSave(error?: unknown): void {
     this.toast.showToast({
       variant: "error",
       title: null,
-      message: this.i18n.t("serverSaveFailed"),
+      message: this.i18n.t(authenticatorSaveErrorKey(error)),
     });
   }
 }

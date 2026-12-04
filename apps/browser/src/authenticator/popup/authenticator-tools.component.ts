@@ -21,6 +21,7 @@ import { buildAuthenticatorExport } from "../authenticator-export";
 import { parseAuthenticatorImport } from "../authenticator-import";
 import { decodeQrPayload } from "../authenticator-scan";
 
+import { authenticatorSaveErrorKey } from "./authenticator-api.service";
 import { AuthenticatorDraft, AuthenticatorService } from "./authenticator.service";
 
 @Component({
@@ -64,8 +65,8 @@ export class AuthenticatorToolsComponent {
     }
     try {
       await this.authenticator.restore(entry);
-    } catch {
-      this.failSave();
+    } catch (error) {
+      this.failSave(error);
     }
   }
 
@@ -88,8 +89,8 @@ export class AuthenticatorToolsComponent {
     }
     try {
       await this.authenticator.remove(entryId);
-    } catch {
-      this.failSave();
+    } catch (error) {
+      this.failSave(error);
     }
   }
 
@@ -114,8 +115,8 @@ export class AuthenticatorToolsComponent {
     try {
       await this.authenticator.save(draft);
       this.vaultImports.set(await this.authenticator.importVaultTotp());
-    } catch {
-      this.failSave();
+    } catch (error) {
+      this.failSave(error);
     }
   }
 
@@ -178,8 +179,8 @@ export class AuthenticatorToolsComponent {
         title: null,
         message: this.i18n.t("authenticatorBackupSaved"),
       });
-    } catch {
-      this.failSave();
+    } catch (error) {
+      this.failSave(error);
     }
   }
 
@@ -212,16 +213,16 @@ export class AuthenticatorToolsComponent {
         title: null,
         message: this.i18n.t("authenticatorImported", String(saved)),
       });
-    } catch {
-      this.failSave();
+    } catch (error) {
+      this.failSave(error);
     }
   }
 
-  private failSave(): void {
+  private failSave(error?: unknown): void {
     this.toast.showToast({
       variant: "error",
       title: null,
-      message: this.i18n.t("serverSaveFailed"),
+      message: this.i18n.t(authenticatorSaveErrorKey(error)),
     });
   }
 }

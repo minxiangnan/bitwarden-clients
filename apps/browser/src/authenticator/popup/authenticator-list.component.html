@@ -11,7 +11,7 @@
         bitButton
         buttonType="primary"
         size="small"
-        [disabled]="readOnly()"
+        [disabled]="readOnly() || status() === 'unsupported'"
         (click)="add()"
       >
         {{ "authenticatorAdd" | i18n }}
@@ -23,6 +23,16 @@
   @if (status() === "error") {
     <p class="tw-mb-3 tw-text-sm tw-text-danger" role="alert">
       {{ "authenticatorLoadError" | i18n }}
+    </p>
+  }
+
+  @if (status() === "unsupported") {
+    <p
+      class="tw-mb-3 tw-text-sm tw-text-danger"
+      role="alert"
+      data-testid="authenticator-unsupported"
+    >
+      {{ "authenticatorUnsupported" | i18n }}
     </p>
   }
 

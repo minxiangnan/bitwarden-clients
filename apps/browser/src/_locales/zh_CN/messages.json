@@ -9513,6 +9513,9 @@
   "authenticatorLoadError": {
     "message": "无法加载验证码。"
   },
+  "authenticatorUnsupported": {
+    "message": "当前服务器不支持验证器同步。"
+  },
   "authenticatorCopied": {
     "message": "验证码已复制"
   },

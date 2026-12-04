@@ -149,6 +149,13 @@ export function isAuthenticatorUnsupported(error: unknown): boolean {
   return error instanceof ErrorResponse && error.statusCode === 404;
 }
 
+/** 404 means this server has no authenticator API. Other failures stay a network error. */
+export function authenticatorSaveErrorKey(
+  error: unknown,
+): "authenticatorUnsupported" | "serverSaveFailed" {
+  return isAuthenticatorUnsupported(error) ? "authenticatorUnsupported" : "serverSaveFailed";
+}
+
 export function isMcpUnsupported(error: unknown): boolean {
   return error instanceof ErrorResponse && error.statusCode === 404;
 }
