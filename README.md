@@ -16,6 +16,8 @@ This repository houses all Bitwarden client applications except the mobile appli
 
 Please refer to the [Clients section](https://contributing.bitwarden.com/getting-started/clients/) of the [Contributing Documentation](https://contributing.bitwarden.com/) for build instructions, recommended tooling, code style tips, and lots of other great information to get you started.
 
+This fork's Chinese authenticator extension is documented in [README-zh-authenticator.md](README-zh-authenticator.md). The handoff for the next person is [HANDOFF.md](HANDOFF.md).
+
 ## Related projects:
 
 - [bitwarden/server](https://github.com/bitwarden/server): The core infrastructure backend (API, database, Docker, etc).
